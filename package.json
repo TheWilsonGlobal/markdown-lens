@@ -1,0 +1,238 @@
+{
+  "name": "markdown-lens",
+  "displayName": "Markdown Lens",
+  "description": "Markdown preview with math, diagrams and an outline - as the default editor.",
+  "version": "0.9.0",
+  "publisher": "local",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Visualization"
+  ],
+  "keywords": [
+    "markdown",
+    "preview",
+    "viewer",
+    "mermaid",
+    "graphviz"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onCustomEditor:markdown-lens.editor"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "markdown-lens.editor",
+        "displayName": "Rendered Preview",
+        "priority": "default",
+        "selector": [
+          {
+            "filenamePattern": "*.{md,MD,Md,mD}"
+          },
+          {
+            "filenamePattern": "*.{mdx,MDX,Mdx}"
+          },
+          {
+            "filenamePattern": "*.{mkd,MKD,Mkd}"
+          },
+          {
+            "filenamePattern": "*.{markdown,MARKDOWN,Markdown}"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "markdown-lens.openPreview",
+        "title": "Markdown Lens: Open Preview",
+        "icon": {
+          "light": "media/preview-light.svg",
+          "dark": "media/preview-dark.svg"
+        }
+      },
+      {
+        "command": "markdown-lens.openPreviewToSide",
+        "title": "Markdown Lens: Open Preview to the Side"
+      },
+      {
+        "command": "markdown-lens.toggleSide",
+        "title": "Markdown Lens: Toggle Outline Sidebar"
+      },
+      {
+        "command": "markdown-lens.toggleCentered",
+        "title": "Markdown Lens: Toggle Centered Layout"
+      },
+      {
+        "command": "markdown-lens.toggleTheme",
+        "title": "Markdown Lens: Toggle Theme"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "markdown-lens.openPreview",
+          "when": "resourceLangId == markdown",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "markdown-lens.toggleSide",
+          "when": "markdown-lens.focus"
+        },
+        {
+          "command": "markdown-lens.toggleCentered",
+          "when": "markdown-lens.focus"
+        },
+        {
+          "command": "markdown-lens.toggleTheme",
+          "when": "markdown-lens.focus"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "markdown-lens.toggleSide",
+        "key": "alt+shift+b",
+        "when": "markdown-lens.focus"
+      },
+      {
+        "command": "markdown-lens.toggleCentered",
+        "key": "alt+shift+c",
+        "when": "markdown-lens.focus"
+      },
+      {
+        "command": "markdown-lens.toggleTheme",
+        "key": "alt+shift+t",
+        "when": "markdown-lens.focus"
+      }
+    ],
+    "configuration": {
+      "title": "Markdown Lens",
+      "properties": {
+        "markdown-lens.enabledPlugins": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "Emoji",
+              "Sup",
+              "Sub",
+              "TOC",
+              "Ins",
+              "Mark",
+              "Katex",
+              "Mermaid",
+              "Abbr",
+              "Deflist",
+              "Footnote",
+              "TaskLists",
+              "Alert"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            "Emoji",
+            "Sup",
+            "Sub",
+            "TOC",
+            "Ins",
+            "Mark",
+            "Katex",
+            "Mermaid",
+            "Abbr",
+            "Deflist",
+            "Footnote",
+            "TaskLists",
+            "Alert"
+          ],
+          "markdownDescription": "Markdown-it plugins to enable when rendering."
+        },
+        "markdown-lens.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "light",
+            "dark"
+          ],
+          "default": "auto",
+          "markdownDescription": "Preview colour theme. `auto` follows the active VS Code colour theme."
+        },
+        "markdown-lens.centered": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Constrain the rendered document to a centered, readable column width."
+        },
+        "markdown-lens.hideSidebar": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Start with the outline sidebar collapsed."
+        },
+        "markdown-lens.scrollSync": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Keep the editor and the preview scrolled to the same source line."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs --production",
+    "watch": "node esbuild.mjs --watch",
+    "compile": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "pnpm run build && vitest run",
+    "package": "pnpm run build && vsce package --no-dependencies",
+    "vscode:prepublish": "pnpm run build",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@mdit/plugin-alert": "^0.22.1",
+    "@traptitech/markdown-it-katex": "^3.6.0",
+    "@viz-js/viz": "^3.30.0",
+    "highlight.js": "^11.9.0",
+    "katex": "^0.18.5",
+    "markdown-it": "^14.3.1",
+    "markdown-it-abbr": "^1.0.4",
+    "markdown-it-container": "^3.0.0",
+    "markdown-it-deflist": "^2.1.0",
+    "markdown-it-emoji": "^2.0.2",
+    "markdown-it-footnote": "^3.0.3",
+    "markdown-it-ins": "^3.0.1",
+    "markdown-it-mark": "^3.0.1",
+    "markdown-it-multimd-table": "^4.2.3",
+    "markdown-it-sub": "^1.0.0",
+    "markdown-it-sup": "^1.0.0",
+    "markdown-it-table-of-contents": "^0.6.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "^11.17.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/jsdom": "^30.0.0",
+    "@types/markdown-it": "^14.2.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^20.17.10",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "glob": "^13.0.6",
+    "jsdom": "^30.0.1",
+    "mocha": "^12.0.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.2",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,1536 @@
+/**
+ * markdown-lens webview stylesheet.
+ *
+ * Layout and typography are ported from md-reader's src/style/index.less and
+ * variable.less, but every colour is expressed through VS Code theme variables
+ * so the preview looks native in any colour theme. Plain CSS - Less is not part
+ * of this build.
+ *
+ * The three theme modes the host sends arrive as `data-theme` on <html>:
+ * `light`, `dark`. `auto` is resolved host-side before it reaches us.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* Theme variables                                                            */
+/* -------------------------------------------------------------------------- */
+
+:root {
+  --side-width: 260px;
+
+  /* Every colour falls back to a literal so the preview is still legible if a
+     theme omits one of the contributed variables. */
+  --color-bg: var(--vscode-editor-background, #fff);
+  --color-text-primary: var(--vscode-editor-foreground, #2d3d50);
+  --color-text-secondary: var(--vscode-descriptionForeground, #586069);
+  --color-primary: var(--vscode-textLink-foreground, #607cd2);
+  --color-primary-hover: var(--vscode-textLink-activeForeground, #4c68bb);
+  --color-border: var(--vscode-panel-border, #d0d7de);
+  --color-code-bg: var(--vscode-textCodeBlock-background, #f3f6ff);
+  --color-block-bg: var(--vscode-textCodeBlock-background, #f3f6ff);
+  --color-quote-border: var(--vscode-textBlockQuote-border, #d0d7de);
+  --color-quote-bg: var(--vscode-textBlockQuote-background, transparent);
+  --color-side-bg: var(--vscode-sideBar-background, #f9fafb);
+  --color-side-border: var(--vscode-sideBar-border, var(--color-border));
+  --color-side: var(--vscode-sideBar-foreground, var(--color-text-secondary));
+  --color-side-shadow:
+    0 0 5px rgba(35, 36, 49, 0.02), 0 0 20px rgba(35, 36, 49, 0.2);
+  --color-thead-bg: var(--vscode-keybindingTable-headerBackground, #f6f8fa);
+  --color-success: var(--vscode-testing-iconPassed, #2fc178);
+  --color-danger: var(--vscode-errorForeground, #ff6767);
+  --color-mark: var(--vscode-editor-findMatchHighlightBackground, #fff07e);
+  --color-focus: var(--vscode-focusBorder, #007fd4);
+
+  --color-button: var(--vscode-icon-foreground, #586069);
+  --color-button-bg: transparent;
+  --color-button-bg-hover: var(--vscode-toolbar-hoverBackground, #f1f1f1);
+  --color-button-bg-active: var(--vscode-toolbar-activeBackground, #e8e8e8);
+
+  --color-modal-bg: rgba(0, 0, 0, 0.4);
+  --opacity-img: 1;
+  --color-img-bg: transparent;
+
+  --size-scrollbar: 6.5px;
+  --color-scrollbar-thumb: var(
+    --vscode-scrollbarSlider-background,
+    rgba(0, 0, 0, 0.25)
+  );
+  --color-scrollbar-thumb-hover: var(
+    --vscode-scrollbarSlider-hoverBackground,
+    rgba(0, 0, 0, 0.35)
+  );
+}
+
+/* The host resolves `auto`; only light/dark ever reach us. These blocks carry
+   the handful of values that cannot be derived from a VS Code variable. */
+:root[data-theme='dark'] {
+  --color-side-shadow: 0 0 5px rgba(0, 0, 0, 0.1), 0 0 20px rgba(0, 0, 0, 0.5);
+  --color-modal-bg: rgba(0, 0, 0, 0.4);
+  --opacity-img: 0.8;
+  --color-img-bg: #5a5a5a;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --color-modal-bg: rgba(255, 255, 255, 0.6);
+  --opacity-img: 1;
+  color-scheme: light;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Base                                                                        */
+/* -------------------------------------------------------------------------- */
+
+html,
+body {
+  height: 100%;
+}
+
+body.markdown-lens {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(
+    --vscode-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Oxygen,
+    Ubuntu,
+    Cantarell,
+    'Fira Sans',
+    'Droid Sans',
+    'Helvetica Neue',
+    sans-serif
+  );
+  font-size: var(--vscode-font-size, 13px);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Automatic equation numbers, as in the source. */
+  counter-reset: katexEqnNo mmlEqnNo;
+}
+
+body.markdown-lens *:not(.mermaid *) {
+  box-sizing: border-box;
+}
+
+#markdown-lens-root {
+  height: 100%;
+}
+
+.markdown-lens__scroll-container {
+  position: relative;
+  height: 100vh;
+  overflow: auto;
+  overflow-x: hidden;
+}
+
+.markdown-lens__scroll-container::-webkit-scrollbar,
+.markdown-lens__side::-webkit-scrollbar,
+.markdown-lens__code-block::-webkit-scrollbar {
+  width: var(--size-scrollbar);
+  height: var(--size-scrollbar);
+}
+
+.markdown-lens__scroll-container::-webkit-scrollbar-track,
+.markdown-lens__side::-webkit-scrollbar-track,
+.markdown-lens__code-block::-webkit-scrollbar-track {
+  width: var(--size-scrollbar);
+  background: transparent;
+}
+
+.markdown-lens__scroll-container::-webkit-scrollbar-thumb,
+.markdown-lens__side::-webkit-scrollbar-thumb,
+.markdown-lens__code-block::-webkit-scrollbar-thumb {
+  border-radius: var(--size-scrollbar);
+  background: var(--color-scrollbar-thumb);
+}
+
+.markdown-lens__scroll-container::-webkit-scrollbar-thumb:hover,
+.markdown-lens__side::-webkit-scrollbar-thumb:hover,
+.markdown-lens__code-block::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scrollbar-thumb-hover);
+}
+
+/* Keyboard focus must stay visible everywhere. */
+.markdown-lens :focus-visible {
+  outline: 1px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sidebar (TOC) - VS Code explorer geometry                                   */
+/* -------------------------------------------------------------------------- */
+
+/* Explorer metrics. VS Code's tree uses 22px rows and an 8px indent step; the
+   twistie column is 16px wide and every row reserves it, leaf or not. */
+:root {
+  --row-height: 22px;
+  --twistie-width: 16px;
+  --row-padding-left: 8px;
+}
+
+.markdown-lens__side {
+  overflow: auto;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--side-width);
+  padding: 4px 0;
+  margin: 0;
+  border-right: 1px solid var(--color-side-border);
+  list-style: none;
+  color: var(--color-side);
+  background: var(--color-side-bg);
+  font-size: 13px;
+  transition:
+    transform 0.3s,
+    box-shadow 0.5s;
+  will-change: transform, box-shadow;
+  z-index: 2;
+  /* The explorer never wraps a row; it truncates. */
+  white-space: nowrap;
+  /* Vertical only. Horizontal scrolling would let a deep row push the pane
+     sideways, and the offset clips the left edge of every OTHER label. */
+  overflow-x: hidden;
+}
+
+/* The row is the hover/selection band: full pane width, fixed height, and the
+   whole thing is the click target - not just the text. */
+.markdown-lens__side-row {
+  display: flex;
+  align-items: center;
+  height: var(--row-height);
+  padding-left: var(--row-padding-left);
+  padding-right: 6px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.markdown-lens__side-row:hover {
+  background: var(--vscode-list-hoverBackground, rgb(128 128 128 / 12%));
+  color: var(--vscode-list-hoverForeground, inherit);
+}
+
+/* Indentation is a spacer, so the band still starts at the pane edge. */
+.markdown-lens__side-indent {
+  flex: 0 0 auto;
+}
+
+/* The row may not outgrow the pane; the label absorbs the squeeze. */
+.markdown-lens__side-row {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.markdown-lens__side-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Twistie column: present on every row so labels share a left edge. */
+.markdown-lens__side-twistie {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--twistie-width);
+  height: var(--row-height);
+  color: inherit;
+  cursor: pointer;
+}
+
+.markdown-lens__side-twistie svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+  transition: transform 0.1s ease;
+}
+
+/* Collapsed: the chevron points right, as in the explorer. */
+.markdown-lens__side-li--collapsed
+  > .markdown-lens__side-row
+  .markdown-lens__side-twistie
+  svg {
+  transform: rotate(0deg);
+}
+
+/* A leaf's twistie is an invisible spacer and must not look interactive. */
+.markdown-lens__side-twistie--spacer {
+  cursor: inherit;
+}
+
+/* Scroll-spy's current heading is the explorer's "focused" row. */
+.markdown-lens__side
+  li.markdown-lens__side-li--active
+  > .markdown-lens__side-row {
+  background: var(
+    --vscode-list-inactiveSelectionBackground,
+    rgb(128 128 128 / 18%)
+  );
+  color: var(
+    --vscode-list-activeSelectionForeground,
+    var(--color-text-primary)
+  );
+}
+
+/* When the outline pane itself has focus the selection takes the accent
+   colour, mirroring how the explorer distinguishes focused from inactive. */
+.markdown-lens__pane--focused
+  li.markdown-lens__side-li--active
+  > .markdown-lens__side-row {
+  background: var(
+    --vscode-list-activeSelectionBackground,
+    rgb(0 127 212 / 30%)
+  );
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+}
+
+/* Depth styling is weight only. The explorer does not resize rows by depth,
+   and the source's per-level font sizes broke the uniform 22px rhythm. */
+.markdown-lens__side-h1 > .markdown-lens__side-row,
+.markdown-lens__side-h2 > .markdown-lens__side-row {
+  font-weight: 600;
+}
+
+.markdown-lens__side-empty {
+  padding: 0 8px;
+  line-height: var(--row-height);
+  color: var(--color-text-secondary);
+  font-style: italic;
+  opacity: 0.8;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Body + content                                                              */
+/* -------------------------------------------------------------------------- */
+
+/* The body is a scroll parent in its own right, so the two panes scroll
+   independently: the outline owns its overflow and the document owns its own,
+   rather than both riding one shared container.
+   
+   The sidebar's width is reserved ONCE, by `left`. An earlier version also set
+   `padding-left: var(--side-width)` here, which double-counted it and left a
+   dead gutter down the left of every document.
+   
+   This must stay ABOVE the responsive block: the 960px overlay rule sets
+   `left: 0` at the same specificity, so a later base rule would override it and
+   the outline would sit on top of the text on narrow windows. */
+.markdown-lens__body {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--side-width);
+  min-height: 100%;
+  overflow: auto;
+  overflow-x: hidden;
+}
+
+body.side-collapsed .markdown-lens__body {
+  left: 0;
+}
+
+.markdown-lens__markdown-content {
+  font-size: var(--content-font-size, 14px);
+  padding: 30px 70px 40px;
+  margin: auto;
+  color: var(--color-text-primary);
+  transition: max-width 0.1s;
+  line-height: 1.6;
+  word-wrap: break-word;
+}
+
+.markdown-lens__markdown-content.centered {
+  max-width: 900px;
+}
+
+/* Raw markdown source view. */
+.markdown-lens__raw {
+  padding: 30px 70px 40px;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(
+    --vscode-editor-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace
+  );
+  font-size: var(--content-font-size, var(--vscode-editor-font-size, 13px));
+  line-height: 1.5;
+  color: var(--color-text-primary);
+}
+
+.markdown-lens__markdown-content > *:first-child {
+  margin-top: 0;
+}
+
+/* Typography */
+.markdown-lens__markdown-content h1,
+.markdown-lens__markdown-content h2,
+.markdown-lens__markdown-content h3,
+.markdown-lens__markdown-content h4,
+.markdown-lens__markdown-content h5,
+.markdown-lens__markdown-content h6 {
+  position: relative;
+  margin: 1.5em 0 0.75em;
+  font-weight: 600;
+  line-height: 1.25;
+  scroll-margin-top: 16px;
+}
+
+.markdown-lens__markdown-content h1 {
+  font-size: 2em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.markdown-lens__markdown-content h2 {
+  font-size: 1.5em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.markdown-lens__markdown-content h3 {
+  font-size: 1.25em;
+}
+
+.markdown-lens__markdown-content h4 {
+  font-size: 1em;
+}
+
+.markdown-lens__markdown-content h5 {
+  font-size: 0.875em;
+}
+
+.markdown-lens__markdown-content h6 {
+  font-size: 0.85em;
+  color: var(--color-text-secondary);
+}
+
+.markdown-lens__markdown-content p,
+.markdown-lens__markdown-content blockquote,
+.markdown-lens__markdown-content ul,
+.markdown-lens__markdown-content ol,
+.markdown-lens__markdown-content dl,
+.markdown-lens__markdown-content table,
+.markdown-lens__markdown-content pre {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+.markdown-lens__markdown-content ul,
+.markdown-lens__markdown-content ol {
+  padding-left: 2em;
+}
+
+.markdown-lens__markdown-content li + li {
+  margin-top: 0.25em;
+}
+
+.markdown-lens__markdown-content a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.markdown-lens__markdown-content a:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+.markdown-lens__markdown-content blockquote {
+  padding: 0 1em;
+  border-left: 0.25em solid var(--color-quote-border);
+  background: var(--color-quote-bg);
+  color: var(--color-text-secondary);
+}
+
+.markdown-lens__markdown-content hr {
+  height: 0.25em;
+  padding: 0;
+  margin: 24px 0;
+  border: 0;
+  background: var(--color-border);
+}
+
+.markdown-lens__markdown-content table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+
+.markdown-lens__markdown-content table th,
+.markdown-lens__markdown-content table td {
+  padding: 6px 13px;
+  border: 1px solid var(--color-border);
+}
+
+.markdown-lens__markdown-content table thead th {
+  background: var(--color-thead-bg);
+  font-weight: 600;
+}
+
+.markdown-lens__markdown-content table tr:nth-child(2n) td {
+  background: var(--color-thead-bg);
+}
+
+.markdown-lens__markdown-content img {
+  max-width: 100%;
+  box-sizing: content-box;
+  background: var(--color-img-bg);
+  cursor: zoom-in;
+}
+
+/* Images inside links open the link, so they must not advertise zoom. */
+.markdown-lens__markdown-content a img {
+  cursor: pointer;
+}
+
+.markdown-lens__markdown-content mark {
+  background: var(--color-mark);
+  color: var(--color-text-primary);
+}
+
+.markdown-lens__markdown-content kbd {
+  display: inline-block;
+  padding: 3px 5px;
+  font-size: 0.85em;
+  line-height: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-code-bg);
+}
+
+/* Inline code */
+.markdown-lens__markdown-content code {
+  padding: 0.2em 0.4em;
+  margin: 0;
+  font-size: 0.9em;
+  border-radius: 6px;
+  background: var(--color-code-bg);
+  font-family: var(
+    --vscode-editor-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace
+  );
+}
+
+/* Code blocks */
+.markdown-lens__markdown-content pre {
+  overflow: auto;
+  padding: 16px;
+  border-radius: 6px;
+  background: var(--color-block-bg);
+  font-family: var(
+    --vscode-editor-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace
+  );
+  font-size: var(--vscode-editor-font-size, 13px);
+  line-height: 1.45;
+}
+
+.markdown-lens__markdown-content pre code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.markdown-lens__markdown-content pre.markdown-lens__code-block {
+  position: relative;
+}
+
+.markdown-lens__markdown-content
+  pre.markdown-lens__code-block
+  code:empty
+  + .markdown-lens__btn--copy {
+  display: none;
+}
+
+.markdown-lens__markdown-content pre.markdown-lens__code-block code::before {
+  transition: opacity 0.2s;
+}
+
+.markdown-lens__markdown-content
+  pre.markdown-lens__code-block:hover
+  code::before {
+  opacity: 0;
+}
+
+.markdown-lens__markdown-content
+  pre.markdown-lens__code-block:hover
+  .markdown-lens__btn--copy,
+.markdown-lens__markdown-content
+  pre.markdown-lens__code-block
+  .markdown-lens__btn--copy:focus-visible {
+  opacity: 1;
+}
+
+/* `hidden` must beat every display rule in this stylesheet.
+   
+   The UA sheet's `[hidden] { display: none }` is a bare attribute selector, so
+   ANY class-qualified rule outranks it. `.markdown-lens__markdown-content table`
+   sets `display: block` for horizontal scrolling, which is more specific -
+   collapsing a section therefore hid its paragraphs but left its tables on
+   screen. Scoped to the article, and specific enough to win, rather than
+   reaching for !important. */
+.markdown-lens__markdown-content [hidden],
+.markdown-lens__markdown-content table[hidden] {
+  display: none;
+}
+
+/* Task lists */
+.markdown-lens__markdown-content .task-list-item {
+  list-style-type: none;
+}
+
+.markdown-lens__markdown-content .task-list-item input[type='checkbox'] {
+  margin: 0 0.35em 0.25em -1.4em;
+  vertical-align: middle;
+}
+
+/* Footnotes */
+.markdown-lens__markdown-content .footnotes {
+  font-size: 0.9em;
+  color: var(--color-text-secondary);
+  border-top: 1px solid var(--color-border);
+  margin-top: 32px;
+  padding-top: 8px;
+}
+
+/* Head anchors, injected client-side. */
+.markdown-lens__head-anchor {
+  position: absolute;
+  opacity: 0;
+  text-decoration: none;
+  padding-right: 8px;
+  margin-left: -0.8em;
+  border: none;
+  cursor: pointer;
+  color: var(--color-primary);
+  transition: opacity 0.3s;
+}
+
+.markdown-lens__markdown-content h1:hover .markdown-lens__head-anchor,
+.markdown-lens__markdown-content h2:hover .markdown-lens__head-anchor,
+.markdown-lens__markdown-content h3:hover .markdown-lens__head-anchor,
+.markdown-lens__markdown-content h4:hover .markdown-lens__head-anchor,
+.markdown-lens__markdown-content h5:hover .markdown-lens__head-anchor,
+.markdown-lens__markdown-content h6:hover .markdown-lens__head-anchor,
+.markdown-lens__head-anchor:focus-visible {
+  opacity: 1;
+}
+
+/* Transient highlight when an anchor/scrollToLine target is reached. */
+.markdown-lens__flash {
+  animation: markdown-lens-flash 1s ease-out;
+}
+
+@keyframes markdown-lens-flash {
+  from {
+    background-color: var(
+      --vscode-editor-findMatchHighlightBackground,
+      rgba(255, 240, 126, 0.6)
+    );
+  }
+
+  to {
+    background-color: transparent;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Graphviz + Mermaid                                                          */
+/* -------------------------------------------------------------------------- */
+
+.markdown-lens__markdown-content pre.markdown-lens__graphviz,
+.markdown-lens__markdown-content pre.markdown-lens__mermaid {
+  overflow: auto;
+  padding: 16px;
+  text-align: center;
+}
+
+.markdown-lens__markdown-content pre.markdown-lens__graphviz svg,
+.markdown-lens__markdown-content pre.markdown-lens__mermaid svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+/* While pending, the raw source is shown left-aligned like any code block. */
+.markdown-lens__markdown-content
+  pre.markdown-lens__graphviz[data-graphviz-status='pending'],
+.markdown-lens__markdown-content
+  pre.markdown-lens__graphviz[data-graphviz-status='error'],
+.markdown-lens__markdown-content
+  pre.markdown-lens__mermaid[data-mermaid-status='pending'],
+.markdown-lens__markdown-content
+  pre.markdown-lens__mermaid[data-mermaid-status='error'] {
+  text-align: left;
+}
+
+.markdown-lens__graphviz-error,
+.markdown-lens__mermaid-error {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--color-danger);
+  background: var(--vscode-inputValidation-errorBackground, transparent);
+  white-space: pre-wrap;
+  text-align: left;
+  font-size: 0.9em;
+}
+
+.markdown-lens__render-error {
+  margin: 30px 70px;
+  color: var(--color-danger);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Toolbar buttons                                                             */
+/* -------------------------------------------------------------------------- */
+
+.markdown-lens__button-wrap {
+  position: fixed;
+  height: 0;
+  top: 16px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.markdown-lens__button-wrap > * {
+  pointer-events: auto;
+}
+
+.markdown-lens__btn {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 10px;
+  border: none;
+  outline: none;
+  cursor: pointer;
+  transition:
+    background 0.1s,
+    color 0.1s;
+  backdrop-filter: blur(3px);
+  background: var(--color-button-bg);
+  color: var(--color-button);
+}
+
+.markdown-lens__btn:hover {
+  background: var(--color-button-bg-hover);
+}
+
+.markdown-lens__btn:active {
+  background: var(--color-button-bg-active);
+}
+
+.markdown-lens__btn:active svg {
+  transform: scale(0.95);
+}
+
+.markdown-lens__btn svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  transition: 0.1s;
+  transition-property: transform, color;
+  transform-origin: center center;
+  pointer-events: none;
+}
+
+.markdown-lens__btn svg * {
+  pointer-events: none;
+}
+
+/* Toolbar right cluster, 36px apart: raw(16) fold(52) font(88) width(124). */
+.markdown-lens__btn--width {
+  position: absolute;
+  right: 124px;
+}
+
+.markdown-lens__btn--font-size {
+  position: absolute;
+  right: 88px;
+}
+
+/* The fold-all toggle sits immediately left of the raw toggle. Both are pinned
+   to the right edge; 16px + 32px button + 4px gap puts this one beside it.
+
+   It previously had no rule of its own, which left it statically positioned at
+   the top-left of the fixed toolbar - directly on top of the outline header. */
+.markdown-lens__btn--fold-all {
+  position: absolute;
+  right: 52px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.markdown-lens__btn--code-toggle {
+  position: absolute;
+  right: 16px;
+}
+
+.markdown-lens__btn--side-expand {
+  position: absolute;
+  left: 16px;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    transform 0.3s;
+  transform: translateX(var(--side-width));
+}
+
+.markdown-lens__btn--go-top {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+}
+
+.markdown-lens__btn[hidden] {
+  display: none;
+}
+
+/* Per-code-block copy button. */
+.markdown-lens__btn--copy {
+  opacity: 0;
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  transition:
+    opacity 0.2s,
+    background 0.1s,
+    color 0.1s;
+  z-index: 1;
+}
+
+.markdown-lens__btn--copy svg.icon-copy {
+  display: initial;
+}
+
+.markdown-lens__btn--copy svg.icon-success {
+  color: var(--color-success);
+  display: none;
+}
+
+.markdown-lens__btn--copy.copied svg.icon-copy {
+  display: none;
+}
+
+.markdown-lens__btn--copy.copied svg.icon-success {
+  display: initial;
+}
+
+/* Font-size slider popover, anchored under its toolbar button. */
+.markdown-lens__font-panel {
+  position: fixed;
+  top: 54px;
+  right: 16px;
+  z-index: 7;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-widget-border, var(--color-side-border));
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background, var(--color-side-bg));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+.markdown-lens__font-panel[hidden] {
+  display: none;
+}
+
+.markdown-lens__font-slider {
+  width: 140px;
+  accent-color: var(--color-focus);
+  cursor: pointer;
+}
+
+.markdown-lens__font-value {
+  min-width: 34px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.markdown-lens__font-reset {
+  padding: 2px 8px;
+  border: none;
+  border-radius: 2px;
+  background: var(--vscode-button-secondaryBackground, rgb(128 128 128 / 20%));
+  color: var(--vscode-button-secondaryForeground, inherit);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.markdown-lens__font-reset:hover {
+  background: var(
+    --vscode-button-secondaryHoverBackground,
+    rgb(128 128 128 / 30%)
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Diagram popup                                                               */
+/* -------------------------------------------------------------------------- */
+
+.markdown-lens__diagram-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--color-modal-bg);
+  backdrop-filter: blur(10px);
+}
+
+.markdown-lens__diagram-modal[hidden] {
+  display: none;
+}
+
+.markdown-lens__diagram-stage {
+  width: 88%;
+  height: 84%;
+  /* The transform origin is the centre, which is what the zoom-about-cursor
+     arithmetic in diagram-viewer.ts assumes. */
+  transform-origin: center center;
+  cursor: grab;
+}
+
+.markdown-lens__diagram-stage--dragging {
+  cursor: grabbing;
+}
+
+.markdown-lens__diagram-stage svg {
+  width: 100%;
+  height: 100%;
+  /* Diagrams are authored on light backgrounds; keep the plate under them so a
+     dark theme does not leave dark-on-dark text. */
+  background: var(--vscode-editor-background, #fff);
+  border-radius: 6px;
+}
+
+.markdown-lens__diagram-toolbar {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 21;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-widget-border, var(--color-side-border));
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background, var(--color-side-bg));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+.markdown-lens__diagram-btn {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.markdown-lens__diagram-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgb(128 128 128 / 20%));
+}
+
+.markdown-lens__diagram-zoom {
+  min-width: 42px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* A rendered diagram advertises that it opens. */
+.markdown-lens__markdown-content
+  pre.markdown-lens__mermaid:not([data-mermaid-status='pending']):not(
+    [data-mermaid-status='error']
+  ),
+.markdown-lens__markdown-content
+  pre.markdown-lens__graphviz:not([data-graphviz-status='pending']):not(
+    [data-graphviz-status='error']
+  ) {
+  cursor: zoom-in;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Image lightbox                                                              */
+/* -------------------------------------------------------------------------- */
+
+.markdown-lens__modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: 0.3s;
+  transition-property: backdrop-filter, background;
+  will-change: backdrop-filter, background;
+  z-index: 10;
+  cursor: zoom-out;
+}
+
+.markdown-lens__modal.opened {
+  backdrop-filter: blur(10px);
+  background: var(--color-modal-bg);
+}
+
+.markdown-lens__modal.opened .markdown-lens__zoom-image {
+  opacity: 1;
+}
+
+.markdown-lens__zoom-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: none;
+  outline: none;
+  margin: 0;
+  opacity: var(--opacity-img);
+  transition: 0.3s;
+  transition-property: transform, opacity, width, height;
+  will-change: transform, opacity, width, height;
+  user-select: none;
+  cursor: inherit;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sidebar collapse / expand states                                            */
+/* -------------------------------------------------------------------------- */
+
+/* The pane, not the bare list, is what slides: the list is nested inside it
+   now, and transforming both would move the headings twice. */
+body.side-collapsed .markdown-lens__side-pane {
+  transform: translateX(-100%);
+  border-color: transparent;
+}
+
+body.side-collapsed .markdown-lens__btn--side-expand {
+  transform: translateX(0);
+}
+
+body.side-expanded .markdown-lens__side-pane {
+  box-shadow: var(--color-side-shadow);
+  transform: translateX(0);
+}
+
+body.side-expanded .markdown-lens__btn--side-expand {
+  transform: translateX(-50px);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Responsive - breakpoints ported from the source                             */
+/* -------------------------------------------------------------------------- */
+
+@media screen and (max-width: 960px) {
+  /* Narrow: the outline becomes an overlay, so the document reclaims the full
+     width and the pane slides off-canvas until summoned. */
+  .markdown-lens__side-pane {
+    transform: translateX(-100%);
+    border-color: transparent;
+  }
+
+  .markdown-lens__body {
+    left: 0;
+  }
+
+  .markdown-lens__btn--side-expand {
+    transform: translateX(0);
+  }
+
+  .markdown-lens__markdown-content,
+  .markdown-lens__raw {
+    padding: 30px 24px 40px;
+  }
+}
+
+@media screen and (min-width: 1660px) {
+  .markdown-lens__markdown-content.centered {
+    max-width: 1200px;
+  }
+}
+
+@media screen and (min-width: 2048px) {
+  .markdown-lens__markdown-content.centered {
+    max-width: 1600px;
+  }
+}
+
+@media print {
+  .markdown-lens__button-wrap {
+    display: none;
+  }
+
+  .markdown-lens__markdown-content pre.hljs-pre .hljs {
+    white-space: pre-wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-lens__side-pane,
+  .markdown-lens__body,
+  .markdown-lens__btn,
+  .markdown-lens__modal,
+  .markdown-lens__zoom-image {
+    transition: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pane focus, find and folding                                                */
+/* -------------------------------------------------------------------------- */
+
+.markdown-lens__body::-webkit-scrollbar {
+  width: var(--size-scrollbar);
+  height: var(--size-scrollbar);
+}
+
+.markdown-lens__body::-webkit-scrollbar-track {
+  width: var(--size-scrollbar);
+  background: transparent;
+}
+
+.markdown-lens__body::-webkit-scrollbar-thumb {
+  border-radius: var(--size-scrollbar);
+  background: var(--color-scrollbar-thumb);
+}
+
+.markdown-lens__body::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scrollbar-thumb-hover);
+}
+
+/* Which pane Ctrl+F and the fold chords will act on. Deliberately quiet - a
+   1px edge, not a glow, so it reads as a hint rather than an error state. */
+.markdown-lens__pane--focused.markdown-lens__side {
+  box-shadow: inset 2px 0 0 var(--color-focus);
+}
+
+.markdown-lens__pane--focused.markdown-lens__body {
+  box-shadow: inset -2px 0 0 var(--color-focus);
+}
+
+/* Find widget ------------------------------------------------------------- */
+
+.markdown-lens__find {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-widget-border, var(--color-side-border));
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background, var(--color-side-bg));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+}
+
+/* In the body the widget floats over the content, as VS Code's own does. */
+.markdown-lens__find--body {
+  position: absolute;
+  top: 8px;
+  right: 24px;
+  left: auto;
+  width: 340px;
+  margin: 0;
+}
+
+.markdown-lens__find[hidden] {
+  display: none;
+}
+
+.markdown-lens__find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  background: var(--vscode-input-background, var(--color-bg));
+  color: var(--vscode-input-foreground, var(--color-text-primary));
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.markdown-lens__find-input:focus {
+  outline: 1px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.markdown-lens__find-count {
+  flex: 0 0 auto;
+  opacity: 0.75;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.markdown-lens__find-btn {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.markdown-lens__find-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgb(128 128 128 / 20%));
+}
+
+.markdown-lens__find-match {
+  border-radius: 2px;
+  background: var(--vscode-editor-findMatchHighlightBackground, #ea5c0055);
+  color: inherit;
+}
+
+.markdown-lens__find-match--active {
+  background: var(--vscode-editor-findMatchBackground, #a8ac94);
+  outline: 1px solid var(--color-focus);
+}
+
+/* Folding ----------------------------------------------------------------- */
+
+.markdown-lens__fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.65;
+  vertical-align: middle;
+}
+
+.markdown-lens__fold-toggle:hover {
+  opacity: 1;
+}
+
+/* The sidebar's twistie is a real chevron icon (see the explorer block above),
+   so the CSS triangle is scoped to body headings only. Without the scope both
+   would paint on outline rows, since the twistie also carries FOLD_TOGGLE. */
+.markdown-lens__markdown-content .markdown-lens__fold-toggle::before {
+  content: '';
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid currentcolor;
+  transform: rotate(90deg);
+  transition: transform 0.12s ease;
+}
+
+.markdown-lens__section--collapsed > .markdown-lens__fold-toggle::before {
+  transform: rotate(0deg);
+}
+
+/* Body toggles appear on hover only, so headings stay clean when reading. */
+.markdown-lens__markdown-content h1 > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h2 > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h3 > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h4 > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h5 > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h6 > .markdown-lens__fold-toggle {
+  margin-left: 8px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.markdown-lens__markdown-content h1:hover > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h2:hover > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h3:hover > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h4:hover > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h5:hover > .markdown-lens__fold-toggle,
+.markdown-lens__markdown-content h6:hover > .markdown-lens__fold-toggle,
+.markdown-lens__fold-toggle:focus-visible {
+  opacity: 0.65;
+}
+
+/* A collapsed heading keeps a visible marker even when not hovered. */
+.markdown-lens__section--collapsed > .markdown-lens__fold-toggle {
+  opacity: 0.65 !important;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Outline pane: fixed header over a scrolling list                            */
+/* -------------------------------------------------------------------------- */
+
+/* The pane owns the position/width the bare <ul> used to. It is the element
+   that slides away when the sidebar collapses. */
+.markdown-lens__side-pane {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--side-width);
+  border-right: 1px solid var(--color-side-border);
+  background: var(--color-side-bg);
+  transition:
+    transform 0.3s,
+    box-shadow 0.5s;
+  will-change: transform, box-shadow;
+  z-index: 2;
+}
+
+/* The list now scrolls inside the pane rather than being the pane. */
+.markdown-lens__side-pane > .markdown-lens__side {
+  position: static;
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 0;
+  padding: 8px 0 22px;
+  border-right: none;
+  background: none;
+  transition: none;
+}
+
+/* Two stacked rows: the action buttons, right-aligned, and the find box
+   directly beneath them when toggled on.
+
+   A column flex rather than a wrapping row. Wrapping got the find box onto its
+   own line only because it was given `flex: 1 0 100%`; that made the ORDER a
+   side effect of a basis value, so any future control added to the header
+   could land between the buttons and the box it belongs to. Stacking says it
+   outright. */
+.markdown-lens__side-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+  padding: 4px 4px 5px 10px;
+  border-bottom: 1px solid var(--color-side-border);
+}
+
+.markdown-lens__side-actions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  /* Always visible. The explorer hides its title actions until hover, but it
+     has a whole toolbar of them and a visible tree to fall back on; here these
+     are the only controls in the header, and hiding them made the features
+     undiscoverable. */
+  opacity: 1;
+}
+
+.markdown-lens__side-header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  line-height: 1;
+  opacity: 0.85;
+  transition:
+    background 0.1s,
+    opacity 0.1s;
+}
+
+/* 16px is the codicon grid these glyphs were traced on; scaling off it is
+   what makes an icon look hand-drawn next to the editor's own. */
+.markdown-lens__side-header-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.markdown-lens__side-header-btn:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgb(128 128 128 / 20%));
+  opacity: 1;
+}
+
+/* A latched toggle reads as pressed, not merely hovered - the find box below
+   it is the state, and this is what points at it. */
+.markdown-lens__side-header-btn--active {
+  background: var(
+    --vscode-inputOption-activeBackground,
+    rgb(100 150 240 / 25%)
+  );
+  color: var(--vscode-inputOption-activeForeground, inherit);
+  box-shadow: inset 0 0 0 1px
+    var(--vscode-inputOption-activeBorder, transparent);
+  opacity: 1;
+}
+
+.markdown-lens__side-header-btn:focus-visible {
+  outline: 1px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+/* The outline's find is part of the furniture: flat, no chrome of its own,
+   and no drop shadow, unlike the floating widget over the document. */
+.markdown-lens__find--side {
+  position: static;
+  /* The header stacks it under the buttons; it just fills that row. */
+  flex: 0 0 auto;
+  min-width: 0;
+  /* Clear of the pane's right edge, which the resize handle now sits on. */
+  margin: 0 6px 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+.markdown-lens__find--side[hidden] {
+  display: none;
+}
+
+.markdown-lens__find--side .markdown-lens__find-count {
+  display: none;
+}
+
+/* Only the stepper and clear buttons remain, and they shrink to fit. */
+.markdown-lens__find--side .markdown-lens__find-btn {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
+.markdown-lens__pane--focused.markdown-lens__side {
+  box-shadow: none;
+}
+
+/* The focus ring belongs on the pane now that the list is nested inside it. */
+.markdown-lens__side-pane:has(.markdown-lens__pane--focused) {
+  box-shadow: inset 2px 0 0 var(--color-focus);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sidebar resize handle                                                       */
+/* -------------------------------------------------------------------------- */
+
+/* Straddles the pane's border rather than sitting inside it: a handle flush
+   with the edge is only grabbable from one side, and the border is exactly
+   where the pointer aims. Half of its 8px hangs over the document, which is
+   why the pane must not clip it. */
+.markdown-lens__side-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  /* Above the list so a heading row never steals the grab, below the header's
+     sticky find box so that keeps its own clicks. */
+  z-index: 5;
+  /* No visible chrome at rest - the pane's border already draws this line.
+     The bar below is what appears on hover. */
+  background: transparent;
+  touch-action: none;
+}
+
+/* A 2px accent bar, drawn on the border line itself. VS Code shows the same
+   thing when you hover a sash: the affordance appears only when the pointer
+   is close enough to use it. */
+.markdown-lens__side-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: var(--color-focus);
+  opacity: 0;
+  transition: opacity 0.1s 0.15s;
+}
+
+.markdown-lens__side-resizer:hover::after,
+.markdown-lens__side-resizer:focus-visible::after {
+  opacity: 1;
+}
+
+.markdown-lens__side-resizer:focus-visible {
+  outline: none;
+}
+
+/* While dragging: the bar stays lit with no hover delay, and the whole
+   document stops selecting text and stops reacting to hover. Without this the
+   drag paints a selection across every heading it crosses. */
+body.markdown-lens-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+body.markdown-lens-resizing .markdown-lens__side-resizer::after {
+  opacity: 1;
+  transition: none;
+}
+
+/* The pane and body animate their width when the sidebar collapses; during a
+   drag that same transition turns the handle into a rubber band. */
+body.markdown-lens-resizing .markdown-lens__side-pane,
+body.markdown-lens-resizing .markdown-lens__body {
+  transition: none;
+}
+
+/* The handle overhangs the pane's right edge, so nothing here may clip it. */
+.markdown-lens__side-pane {
+  overflow: visible;
+}
+
+/* Resizing is meaningless while the outline is off-canvas or overlaid. */
+body.side-collapsed .markdown-lens__side-resizer {
+  display: none;
+}
+
+@media screen and (max-width: 960px) {
+  .markdown-lens__side-resizer {
+    display: none;
+  }
+}
