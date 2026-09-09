@@ -5,6 +5,40 @@ All notable changes to the Markdown Lens extension are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- **Fenced code blocks now match VS Code's built-in Markdown preview.** They
+  previously rendered as a bare tinted panel, which disappeared into the page
+  under themes whose `textCodeBlock-background` sits close to the editor
+  background. Ported the built-in preview's own values from
+  `markdown-language-features/media/markdown.css`:
+
+  | Property        | Was              | Now                       |
+  | --------------- | ---------------- | ------------------------- |
+  | Border          | none             | `1px solid` widget border |
+  | Border radius   | `6px`            | `3px`                     |
+  | Code foreground | inherited        | `editor-foreground`       |
+  | Tab size        | `8` (UA default) | `4`                       |
+
+  Syntax highlighting is unaffected: the highlight.js themes are scoped
+  `:root[data-theme] .hljs`, which outranks the new foreground rule, so only
+  unhighlighted blocks pick it up.
+
+### Fixed
+
+- **Fenced code blocks no longer render as two nested boxes.** The highlight.js
+  themes set `padding: 1em` and their own `background` on the `<code>` element
+  via `:root[data-theme="dark"] pre code.hljs` — specificity (0,2,2), which
+  outranked the stylesheet's existing `pre code { padding: 0; background:
+transparent }` at (0,1,2). The theme's box was therefore painted inside the
+  `<pre>`'s own padding and background, showing a visible inner frame in a
+  different shade.
+
+  The `<pre>` now owns padding and background outright and the `<code>` carries
+  only highlight colours, so a block is a single flat panel.
+
 ## [0.9.0] - 2026-09-09
 
 ### Changed

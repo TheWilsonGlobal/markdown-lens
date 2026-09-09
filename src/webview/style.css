@@ -529,11 +529,17 @@ body.side-collapsed .markdown-lens__body {
   );
 }
 
-/* Code blocks */
+/* Code blocks.
+
+   Border, radius and foreground match VS Code's built-in markdown preview
+   (markdown-language-features/media/markdown.css) so a fenced block reads the
+   same in both. The border is what separates the block from the page when a
+   theme's textCodeBlock-background is close to the editor background. */
 .markdown-lens__markdown-content pre {
   overflow: auto;
   padding: 16px;
-  border-radius: 6px;
+  border: 1px solid var(--vscode-widget-border, var(--color-side-border));
+  border-radius: 3px;
   background: var(--color-block-bg);
   font-family: var(
     --vscode-editor-font-family,
@@ -551,8 +557,25 @@ body.side-collapsed .markdown-lens__body {
   padding: 0;
   background: transparent;
   border-radius: 0;
+  color: var(--vscode-editor-foreground, var(--color-text-primary));
+  tab-size: 4;
   font-size: inherit;
   white-space: pre;
+}
+
+/* The highlight.js themes ship their own padding and background on the <code>
+   element - `:root[data-theme="dark"] pre code.hljs { padding: 1em }` at
+   specificity (0,3,2), which outranks the rule above. Left alone that paints a
+   second, differently-coloured box inside the <pre>'s own padding, so a fenced
+   block reads as two nested frames.
+
+   The <pre> owns the padding and the background; the <code> only carries the
+   highlight colours. Matching the theme's own `pre code.hljs` shape and adding
+   the content-class prefix wins on specificity without !important. */
+.markdown-lens__markdown-content pre code.hljs,
+.markdown-lens__markdown-content pre.hljs-pre code.hljs {
+  padding: 0;
+  background: transparent;
 }
 
 .markdown-lens__markdown-content pre.markdown-lens__code-block {
