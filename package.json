@@ -2,7 +2,7 @@
   "name": "markdown-lens",
   "displayName": "Markdown Lens",
   "description": "Markdown preview with math, diagrams and an outline - as the default editor.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "publisher": "local",
   "license": "MIT",
   "private": true,
