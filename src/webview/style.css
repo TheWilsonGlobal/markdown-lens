@@ -341,7 +341,7 @@ body.side-collapsed .markdown-lens__body {
 
 .markdown-lens__markdown-content {
   font-size: var(--content-font-size, 14px);
-  padding: 30px 70px 40px;
+  padding: 30px 24px 40px;
   margin: auto;
   color: var(--color-text-primary);
   transition: max-width 0.1s;
@@ -355,7 +355,7 @@ body.side-collapsed .markdown-lens__body {
 
 /* Raw markdown source view. */
 .markdown-lens__raw {
-  padding: 30px 70px 40px;
+  padding: 30px 24px 40px;
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;

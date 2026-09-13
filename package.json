@@ -2,7 +2,7 @@
   "name": "markdown-lens",
   "displayName": "Markdown Lens",
   "description": "Markdown preview with math, diagrams and an outline - as the default editor.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "publisher": "local",
   "license": "MIT",
   "private": true,
@@ -196,6 +196,7 @@
   },
   "dependencies": {
     "@mdit/plugin-alert": "^0.22.1",
+    "@mermaid-js/layout-elk": "^0.2.3",
     "@traptitech/markdown-it-katex": "^3.6.0",
     "@viz-js/viz": "^3.30.0",
     "highlight.js": "^11.9.0",

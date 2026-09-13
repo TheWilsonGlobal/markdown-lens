@@ -5,7 +5,29 @@ All notable changes to the Markdown Lens extension are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.0] - 2026-09-12
+
+### Added
+
+- **Mermaid `layout: elk` now works.** Elk is a separate plugin
+  (`@mermaid-js/layout-elk`), not part of mermaid core, and it was never
+  registered — so every diagram whose frontmatter asked for `layout: elk`
+  silently fell back to dagre. No error, no warning, just a different and
+  usually much wider layout, which made the failure easy to misread as the
+  diagram's own fault.
+
+  Measured on a four-cluster flowchart with nested subgraphs, comparing the
+  horizontal centres of the top-level clusters:
+
+  | Renderer                  | Cluster drift | Diagram width |
+  | ------------------------- | ------------- | ------------- |
+  | dagre (the silent fallback) | 1243 px     | 2396 px       |
+  | elk (now registered)      | **0 px**      | **1012 px**   |
+
+  Pinned to `0.2.3`: the current `1.0.0` requires mermaid `^12`, and this
+  extension is on `11.17.2`. The loader is registered once, beside the mermaid
+  import in `src/webview/diagrams.ts`, and elkjs stays a lazy chunk so diagrams
+  that do not ask for elk pay nothing for it.
 
 ### Changed
 

@@ -43,6 +43,7 @@ interface VizModule {
 interface MermaidModule {
   initialize(config: Record<string, unknown>): void
   render(id: string, source: string): Promise<{ svg: string }>
+  registerLayoutLoaders(loaders: unknown): void
 }
 
 let vizPromise: Promise<VizModule | null> | null = null
@@ -57,9 +58,18 @@ function getViz(): Promise<VizModule | null> {
 
 function getMermaid(): Promise<MermaidModule | null> {
   if (!mermaidPromise) {
-    mermaidPromise = import('mermaid').then(
-      m => m.default as unknown as MermaidModule,
-    )
+    // `layout: elk` is a PLUGIN, not built into mermaid. Without registering it
+    // a diagram asking for elk silently falls back to dagre — no error, just a
+    // different and usually much wider layout — so it is registered here, once,
+    // alongside the mermaid import rather than at first use.
+    mermaidPromise = Promise.all([
+      import('mermaid'),
+      import('@mermaid-js/layout-elk'),
+    ]).then(([mermaidModule, elkModule]) => {
+      const mermaid = mermaidModule.default as unknown as MermaidModule
+      mermaid.registerLayoutLoaders(elkModule.default)
+      return mermaid
+    })
   }
   return mermaidPromise
 }
