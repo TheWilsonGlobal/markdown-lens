@@ -90,16 +90,35 @@ export function buildSideTree(lis: HTMLElement[], heads: HTMLElement[]): void {
     if (chevron) {
       toggle.append(chevron)
     }
-    toggle.addEventListener('click', event => {
-      // The row is itself a link; folding must not navigate.
-      event.preventDefault()
-      event.stopPropagation()
+    const toggleFold = (): void => {
       setSideItemCollapsed(
         li,
         !li.classList.contains(className.SIDE_COLLAPSED_ITEM),
         lis,
         heads,
       )
+    }
+
+    toggle.addEventListener('click', event => {
+      // The row is itself a link; folding must not navigate.
+      event.preventDefault()
+      event.stopPropagation()
+      toggleFold()
+    })
+
+    // An element with role="button" must respond to Enter and Space, which a
+    // real <button> would give for free. `tabindex="-1"` is deliberate - the
+    // row is already a link, and a second tab stop per outline row would make
+    // keyboard traversal of a long document tedious - but it means this is
+    // reachable by script focus and by the row itself, not by Tab. Without
+    // these keys the twistie is announced as a button that cannot be pressed.
+    toggle.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      toggleFold()
     })
     row.insertBefore(toggle, indent?.nextSibling ?? row.firstChild)
   }

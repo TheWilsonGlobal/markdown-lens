@@ -26,7 +26,9 @@ beforeAll(() => {
     throw new Error(
       `dist/webview.css is missing - run \`pnpm build\` before the tests. ` +
         `These assertions are about the compiled cascade, so there is nothing ` +
-        `meaningful to check without it.`,
+        `meaningful to check without it. Note that \`pnpm test\` and ` +
+        `\`pnpm test:unit\` both build first; only a bare \`vitest run\` can ` +
+        `reach this branch.`,
     )
   }
   css = readFileSync(CSS_PATH, 'utf8')
@@ -405,5 +407,50 @@ describe('outline header actions', () => {
 
   it('has no hover rule left to reveal them', () => {
     expect(css).not.toMatch(/side-pane:hover\s+\.markdown-lens__side-actions/)
+  })
+})
+
+/**
+ * Graphviz is the one diagram renderer that never sees the theme. Mermaid is
+ * re-rendered with a dark palette on a theme change; @viz-js/viz emits black
+ * strokes and text with no background of its own, so under a dark theme it is
+ * dark-on-dark unless the stylesheet puts a light plate behind it.
+ */
+describe('graphviz keeps a light plate in every theme', () => {
+  it('plates the inline diagram', () => {
+    // The minifier strips the quotes from the attribute value, so match the
+    // compiled spelling rather than the source's.
+    const rules = rulesFor(
+      '.markdown-lens__markdown-content pre.markdown-lens__graphviz[data-graphviz-status=ready] svg',
+    )
+    expect(rules.length, 'no plate rule for inline graphviz').toBeGreaterThan(0)
+    expect(rules.some(rule => /background:\s*#fff/i.test(rule.body))).toBe(true)
+  })
+
+  it('plates the zoomed diagram', () => {
+    const rules = rulesFor(
+      '.markdown-lens__diagram-stage svg.markdown-lens__graphviz-svg',
+    )
+    expect(rules.length, 'no plate rule for zoomed graphviz').toBeGreaterThan(0)
+    expect(rules.some(rule => /background:\s*#fff/i.test(rule.body))).toBe(true)
+  })
+
+  it('does not plate mermaid, which themes itself', () => {
+    // A white plate under a dark-themed mermaid diagram shows as a box.
+    const stage = rulesFor('.markdown-lens__diagram-stage svg')
+    expect(stage.some(rule => /background:\s*#fff/i.test(rule.body))).toBe(
+      false,
+    )
+  })
+
+  it('does not use a theme-dependent token for the plate', () => {
+    // --vscode-editor-background resolves DARK under a dark theme, which
+    // reproduces the exact failure the plate exists to prevent.
+    const stage = rulesFor(
+      '.markdown-lens__diagram-stage svg.markdown-lens__graphviz-svg',
+    )
+    for (const rule of stage) {
+      expect(rule.body).not.toContain('--vscode-editor-background')
+    }
   })
 })

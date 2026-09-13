@@ -44,8 +44,10 @@ pnpm package
 - **Opening a Markdown file shows the rendered preview by default.** The custom
   editor is registered with `"priority": "default"`, so it is what you get when
   you click a `.md` file in the Explorer.
-- To get back to the source for one file, use **View: Reopen Editor With… →
-  Text Editor**.
+- To get back to the source for one file, click the **Open source in text
+  editor** button in the preview's toolbar, press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>,
+  or run **Markdown Lens: Open Source in Text Editor**. (**View: Reopen Editor
+  With… → Text Editor** also works.)
 - To go back to the text editor permanently, set an editor association in your
   `settings.json`:
 
@@ -59,6 +61,12 @@ pnpm package
 
   A `"priority": "default"` custom editor is a _preference_, not a seizure —
   this setting always wins over it.
+
+- **Documents larger than 2 MB are not rendered.** Every update runs the full
+  markdown-it pipeline and ships the document over the webview channel twice
+  (once as HTML, once as the raw source for the toggle), which on a very large
+  file is enough to lock up the editor. The preview shows a notice pointing at
+  the text editor instead.
 
 ## Settings
 
@@ -76,13 +84,14 @@ All settings apply live — no window reload required.
 
 These are active only while a Markdown Lens webview has focus.
 
-| Command                           | Keybinding                                   | Description                                |
-| --------------------------------- | -------------------------------------------- | ------------------------------------------ |
-| `markdown-lens.openPreview`       | —                                            | Open the preview beside the active editor. |
-| `markdown-lens.openPreviewToSide` | —                                            | Open the preview in the side column.       |
-| `markdown-lens.toggleSide`        | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Show/hide the outline sidebar.             |
-| `markdown-lens.toggleCentered`    | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Toggle the centered column layout.         |
-| `markdown-lens.toggleTheme`       | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Cycle the preview theme.                   |
+| Command                           | Keybinding                                   | Description                                  |
+| --------------------------------- | -------------------------------------------- | -------------------------------------------- |
+| `markdown-lens.openPreview`       | —                                            | Open the preview beside the active editor.   |
+| `markdown-lens.openPreviewToSide` | —                                            | Open the preview in the side column.         |
+| `markdown-lens.openSource`        | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Leave the preview and edit the file as text. |
+| `markdown-lens.toggleSide`        | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> | Show/hide the outline sidebar.               |
+| `markdown-lens.toggleCentered`    | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> | Toggle the centered column layout.           |
+| `markdown-lens.toggleTheme`       | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> | Cycle the preview theme.                     |
 
 ## How this differs from the built-in preview
 
@@ -112,17 +121,30 @@ richer markdown extensions.
 
 ## Security
 
-The webview runs under a strict Content Security Policy with a per-render
-nonce generated from `crypto.randomBytes`. `default-src` is `'none'` and there
-is **no `unsafe-eval`**, so no string can be turned into executable JavaScript.
+The webview runs under a strict Content Security Policy with a nonce generated
+from `crypto.randomBytes`. The nonce is per **webview session** — the shell HTML
+is built once when a preview opens, and updates post messages into that document
+rather than rebuilding it. `default-src` is `'none'` and there is **no
+`unsafe-eval`**, so no string can be turned into executable JavaScript.
 
-`script-src` lists the nonce plus the webview's own `cspSource`. The bundle is
-code-split, so its entry begins with a _static_ chunk import that carries no
-nonce; `'strict-dynamic'` cannot cover a static import specifier and would
-additionally disable host-source matching, leaving the preview blank. What
-`cspSource` can serve is already limited to `localResourceRoots`, and because
-`script-src` carries neither `unsafe-inline` nor `unsafe-eval`, inline script
-injected into rendered markdown still cannot execute.
+`script-src` lists the nonce plus a host-source scoped to the extension's own
+`dist/` directory. The bundle is code-split, so its entry begins with a _static_
+chunk import that carries no nonce; `'strict-dynamic'` cannot cover a static
+import specifier and would additionally disable host-source matching, leaving
+the preview blank.
+
+The host-source is deliberately **not** the webview's bare `cspSource`.
+`cspSource` is an origin with no path component, so it matches every path the
+webview can serve — and `localResourceRoots` includes the whole workspace
+folder. Naming it in `script-src` would make any `.js` file sitting beside the
+document, in a repository you merely cloned and opened, a permitted script
+source. Scoping to `dist/` keeps the workspace out of `script-src` entirely.
+Because `script-src` carries neither `unsafe-inline` nor `unsafe-eval`, inline
+script injected into rendered markdown cannot execute either.
+
+`frame-src` and `object-src` are `'none'`: markdown is rendered with
+`html: true`, so a raw `<iframe>` or `<object>` in a document reaches the
+webview verbatim, and neither directive reliably inherits from `default-src`.
 
 Two relaxations are required, both forced by dependencies:
 
@@ -135,8 +157,23 @@ diagram rendering.
 **`script-src` includes `'wasm-unsafe-eval'`.** Graphviz rendering uses
 `@viz-js/viz`, which is an Emscripten/WebAssembly build; `WebAssembly.instantiate()`
 is refused unless the policy names a source for it, and neither the nonce nor
-`cspSource` grants it. Without this token every ` ```graphviz ` block fails at
-runtime with a `CompileError` and produces no SVG.
+a host-source grants it. Without this token every ` ```graphviz ` block fails at
+runtime with a `CompileError` and produces no SVG. `'wasm-unsafe-eval'` is
+strictly narrower than `'unsafe-eval'`: it permits WebAssembly compilation only,
+and does not enable `eval` or `new Function`.
+
+### Remote images are not loaded
+
+`img-src` allows the webview's own resources and `data:` URIs, but **not**
+arbitrary `https:`. A remote image URL is a side channel: combined with the
+`style-src 'unsafe-inline'` above — which KaTeX and Mermaid force, and which
+cannot be dropped — an injected `<style>` can use attribute selectors to encode
+document content into a background-image request and send it to another origin
+when the document renders, with no interaction from you.
+
+The practical effect is that `![](https://example.com/x.png)` shows as a broken
+image. Local images, `data:` URIs, math and diagrams are unaffected. This is a
+deliberate trade rather than an oversight.
 
 `'wasm-unsafe-eval'` is strictly narrower than `'unsafe-eval'`: it permits
 **WebAssembly compilation and instantiation only**. It does **not** enable

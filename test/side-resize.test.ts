@@ -19,7 +19,9 @@ let css = ''
 beforeAll(() => {
   if (!existsSync(CSS_PATH)) {
     throw new Error(
-      'dist/webview.css is missing - run `pnpm build` before the tests.',
+      'dist/webview.css is missing - run `pnpm build` before the tests. ' +
+        '`pnpm test` and `pnpm test:unit` both build first; only a bare ' +
+        '`vitest run` can reach this branch.',
     )
   }
   css = readFileSync(CSS_PATH, 'utf8')

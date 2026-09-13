@@ -61,6 +61,11 @@
         "title": "Markdown Lens: Open Preview to the Side"
       },
       {
+        "command": "markdown-lens.openSource",
+        "title": "Markdown Lens: Open Source in Text Editor",
+        "icon": "$(go-to-file)"
+      },
+      {
         "command": "markdown-lens.toggleSide",
         "title": "Markdown Lens: Toggle Outline Sidebar"
       },
@@ -77,11 +82,20 @@
       "editor/title": [
         {
           "command": "markdown-lens.openPreview",
-          "when": "resourceLangId == markdown",
+          "when": "resourceLangId == markdown && activeCustomEditorId != markdown-lens.editor",
+          "group": "navigation"
+        },
+        {
+          "command": "markdown-lens.openSource",
+          "when": "activeCustomEditorId == markdown-lens.editor",
           "group": "navigation"
         }
       ],
       "commandPalette": [
+        {
+          "command": "markdown-lens.openSource",
+          "when": "activeCustomEditorId == markdown-lens.editor"
+        },
         {
           "command": "markdown-lens.toggleSide",
           "when": "markdown-lens.focus"
@@ -97,6 +111,11 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "markdown-lens.openSource",
+        "key": "alt+shift+o",
+        "when": "markdown-lens.focus"
+      },
       {
         "command": "markdown-lens.toggleSide",
         "key": "alt+shift+b",
@@ -190,9 +209,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "pnpm run build && vitest run",
+    "test:watch": "vitest",
     "package": "pnpm run build && vsce package --no-dependencies",
     "vscode:prepublish": "pnpm run build",
-    "test:unit": "vitest run"
+    "test:unit": "pnpm run build && vitest run"
   },
   "dependencies": {
     "@mdit/plugin-alert": "^0.22.1",

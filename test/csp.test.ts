@@ -25,6 +25,8 @@ import { buildCsp } from '../src/preview/csp'
 
 const CSP_SOURCE = 'https://file+.vscode-resource.vscode-cdn.net'
 const NONCE = 'dGVzdC1ub25jZS12YWx1ZQ=='
+/** What asset('dist') resolves to in a real webview: origin PLUS a path. */
+const SCRIPT_BASE = `${CSP_SOURCE}/c%3A/ext/markdown-lens/dist`
 
 /** Pull one directive out of a `a; b; c` policy string. */
 function directive(csp: string, name: string): string {
@@ -39,7 +41,7 @@ function directive(csp: string, name: string): string {
 }
 
 describe('buildCsp', () => {
-  const csp = buildCsp(CSP_SOURCE, NONCE)
+  const csp = buildCsp(CSP_SOURCE, NONCE, SCRIPT_BASE)
 
   it("grants 'wasm-unsafe-eval' so @viz-js/viz can instantiate its WASM", () => {
     expect(directive(csp, 'script-src')).toContain(`'wasm-unsafe-eval'`)
@@ -84,10 +86,65 @@ describe('buildCsp', () => {
     expect(withInline[0]?.startsWith('style-src')).toBe(true)
   })
 
-  it('interpolates the caller cspSource into every resource directive', () => {
-    for (const name of ['img-src', 'style-src', 'font-src', 'script-src']) {
+  it('interpolates the caller cspSource into the resource directives', () => {
+    for (const name of ['img-src', 'style-src', 'font-src']) {
       expect(directive(csp, name)).toContain(CSP_SOURCE)
     }
+  })
+
+  /*
+   * script-src is the one directive that must NOT take the bare cspSource.
+   * cspSource is an origin with no path, and localResourceRoots includes the
+   * whole workspace folder - so naming it here would make any .js file beside
+   * the document, in a repo the user merely cloned, a permitted script source.
+   */
+  it('scopes script-src to the extension dist/, not the whole origin', () => {
+    const scriptSrc = directive(csp, 'script-src')
+    expect(scriptSrc).toContain(`${SCRIPT_BASE}/`)
+    // The bare origin must not appear as a source of its own. Stripping the
+    // scoped source first is what makes this check meaningful - the scoped
+    // source naturally starts with the origin.
+    const withoutScoped = scriptSrc.split(`${SCRIPT_BASE}/`).join('')
+    expect(withoutScoped).not.toContain(CSP_SOURCE)
+  })
+
+  it('ends the script-src host-source with a slash so it cannot prefix-match a sibling', () => {
+    // Without the trailing slash, `.../dist` would also authorise a
+    // sibling `.../dist-evil.js` - CSP path matching is a prefix match.
+    expect(directive(csp, 'script-src')).toContain(`${SCRIPT_BASE}/`)
+    expect(buildCsp(CSP_SOURCE, NONCE, `${SCRIPT_BASE}/`)).toBe(csp)
+  })
+
+  it('does not let the workspace serve scripts', () => {
+    const workspaceScript = `${CSP_SOURCE}/c%3A/work/repo/evil.js`
+    expect(directive(csp, 'script-src')).not.toContain(workspaceScript)
+  })
+
+  /*
+   * img-src + style-src 'unsafe-inline' is an exfiltration pair: an injected
+   * <style> using attribute selectors can encode document content into a
+   * background-image URL and ship it to a remote origin on render, with no
+   * interaction. 'unsafe-inline' is forced by KaTeX/Mermaid, so img-src is the
+   * lever. Re-adding `https:` reopens the channel.
+   */
+  it('does not allow remote images, which would be an exfiltration channel', () => {
+    const imgSrc = directive(csp, 'img-src')
+    expect(imgSrc).not.toMatch(/\bhttps:(?!\/)/)
+    expect(imgSrc).not.toContain('http:')
+    expect(imgSrc).not.toContain('*')
+  })
+
+  it('still allows local and data: images', () => {
+    const imgSrc = directive(csp, 'img-src')
+    expect(imgSrc).toContain(CSP_SOURCE)
+    expect(imgSrc).toContain('data:')
+  })
+
+  it("locks frame-src and object-src to 'none'", () => {
+    // html: true passes a raw <iframe>/<object> through verbatim, and these
+    // directives do not reliably inherit from default-src.
+    expect(directive(csp, 'frame-src')).toBe("frame-src 'none'")
+    expect(directive(csp, 'object-src')).toBe("object-src 'none'")
   })
 
   // base-uri and form-action are navigation directives and do NOT fall back to

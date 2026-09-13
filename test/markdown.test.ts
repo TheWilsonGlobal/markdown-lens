@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { JSDOM } from 'jsdom'
 import { render, initRender, MD_PLUGINS } from '../src/render/markdown'
 
 describe('render pipeline', () => {
@@ -199,5 +200,57 @@ describe('initRender', () => {
     const md = initRender({ plugins: [] })
     expect(md.render('# a\n')).toContain('<h1')
     expect(md.render('# b\n')).toContain('<h1')
+  })
+})
+
+/**
+ * The fence info string is attacker-controlled text from the document, and
+ * markdown-it delivers it via unescapeAll() - which decodes entities and never
+ * re-escapes. Interpolated raw into `class="hljs ..."` it closes the attribute
+ * and the remainder becomes real sibling markup; with `style-src
+ * 'unsafe-inline'` an injected <style> then applies to the whole preview.
+ *
+ * These assertions are structural rather than textual: parsing the output and
+ * counting elements is what actually distinguishes "escaped into an attribute"
+ * from "escaped out of one". A substring check would pass on markup that still
+ * injects.
+ */
+describe('fence info string cannot break out of the class attribute', () => {
+  const parse = (html: string): Document =>
+    new JSDOM(`<body>${html}</body>`).window.document
+
+  it('neutralises a literal quote in an unknown language', () => {
+    const doc = parse(
+      render('```txt"><style>body{background:red}</style>\nhello\n```\n'),
+    )
+    expect(doc.querySelector('style')).toBeNull()
+    expect(doc.querySelectorAll('pre')).toHaveLength(1)
+  })
+
+  it('neutralises the entity-encoded form, which unescapeAll decodes', () => {
+    const doc = parse(
+      render('```txt&quot;&gt;&lt;style&gt;body{}&lt;/style&gt;\nhello\n```\n'),
+    )
+    expect(doc.querySelector('style')).toBeNull()
+  })
+
+  it('neutralises a payload that starts with a real language name', () => {
+    // `js"><style>x</style>` is not a language hljs.getLanguage() accepts, so
+    // it falls through to the unhighlighted branch - the one that injects.
+    const doc = parse(render('```js"><style>x</style>\nhello\n```\n'))
+    expect(doc.querySelector('style')).toBeNull()
+  })
+
+  it('keeps the payload inside the class attribute, not the document', () => {
+    const doc = parse(render('```txt"><style>x</style>\nhello\n```\n'))
+    const code = doc.querySelector('code')
+    expect(code).not.toBeNull()
+    expect(code?.className).toContain('<style>')
+    expect(code?.children).toHaveLength(0)
+  })
+
+  it('still emits the ordinary class for a benign info string', () => {
+    const doc = parse(render('```notalanguage\nplain text\n```\n'))
+    expect(doc.querySelector('code')?.className).toBe('hljs notalanguage')
   })
 })

@@ -20,6 +20,8 @@ const ZOOM_STEP = 1.2
 let overlay: HTMLElement | null = null
 let stage: HTMLElement | null = null
 let zoomLabel: HTMLElement | null = null
+/** The popup's close button: where focus lands when the popup opens. */
+let closeButton: HTMLButtonElement | null = null
 
 let scale = 1
 let panX = 0
@@ -76,7 +78,19 @@ export function closeDiagramViewer(): void {
   overlay.hidden = true
   stage?.replaceChildren()
   dragFrom = null
+
+  // Hand focus back to whatever had it before the popup opened. Without this,
+  // focus stays on the now-hidden close button and the next Tab starts from
+  // the top of the document rather than from the diagram the user was reading.
+  const previous = focusBeforeOpen
+  focusBeforeOpen = null
+  if (previous?.isConnected) {
+    previous.focus()
+  }
 }
+
+/** Focus owner from before the popup opened, restored on close. */
+let focusBeforeOpen: HTMLElement | null = null
 
 function button(label: string, title: string): HTMLButtonElement {
   const btn = el('button', className.DIAGRAM_BTN, {
@@ -98,6 +112,11 @@ function ensureOverlay(): { overlay: HTMLElement; stage: HTMLElement } {
 
   const root = el('div', className.DIAGRAM_MODAL)
   root.hidden = true
+  // Announced as a modal dialog rather than as an anonymous <div> covering the
+  // page. Escape already closes it (see the key handler in main.ts).
+  root.setAttribute('role', 'dialog')
+  root.setAttribute('aria-modal', 'true')
+  root.setAttribute('aria-label', 'Diagram viewer. Press Escape to close.')
 
   const surface = el('div', className.DIAGRAM_STAGE)
 
@@ -163,11 +182,17 @@ function ensureOverlay(): { overlay: HTMLElement; stage: HTMLElement } {
   overlay = root
   stage = surface
   zoomLabel = label
+  closeButton = close
   return { overlay: root, stage: surface }
 }
 
 /** Open the popup showing a copy of `svg`. */
 export function openDiagramViewer(svgElement: SVGElement): void {
+  focusBeforeOpen =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+
   const { overlay: root, stage: surface } = ensureOverlay()
 
   // A copy, so a re-render replacing the document's diagram cannot leave the
@@ -183,6 +208,10 @@ export function openDiagramViewer(svgElement: SVGElement): void {
   surface.replaceChildren(copy)
   resetView()
   root.hidden = false
+  // After unhiding: focus on a hidden element is a no-op. The close button is
+  // the safe landing spot - it is the control a keyboard user most likely
+  // wants, and it keeps focus inside the dialog.
+  closeButton?.focus()
 }
 
 /**

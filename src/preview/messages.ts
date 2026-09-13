@@ -87,6 +87,22 @@ export interface CopyMessage {
   text: string
 }
 
+/**
+ * Leave the preview and open the document's raw text in the built-in editor.
+ *
+ * The webview cannot do this itself: swapping the editor for a URI is a host
+ * capability. This exists because the extension registers as the DEFAULT editor
+ * for markdown, so without a visible exit a user has no in-product way back to
+ * an editable buffer.
+ */
+export interface OpenSourceMessage {
+  type: 'openSource'
+}
+
 /** Webview -> host. */
 export type WebviewToHostMessage =
-  ReadyMessage | RevealLineMessage | OpenLinkMessage | CopyMessage
+  | ReadyMessage
+  | RevealLineMessage
+  | OpenLinkMessage
+  | CopyMessage
+  | OpenSourceMessage

@@ -109,6 +109,7 @@ export function closeImageViewer(): void {
     openClone.style.display = 'none'
     openClone.src = ''
     sourceImage = null
+    restoreFocus()
   }
   openModal.addEventListener('transitionend', onEnd, { once: true })
 
@@ -117,15 +118,44 @@ export function closeImageViewer(): void {
   window.removeEventListener('resize', debounceSetLastPosition)
 }
 
+/**
+ * Whatever had focus before the lightbox opened, so it can be given focus back
+ * on close. A modal that takes focus and never returns it leaves a keyboard
+ * user stranded at the top of the document.
+ */
+let focusBeforeOpen: HTMLElement | null = null
+
+/** Return focus to the element that had it when the lightbox opened. */
+function restoreFocus(): void {
+  const previous = focusBeforeOpen
+  focusBeforeOpen = null
+  if (previous?.isConnected) {
+    previous.focus()
+  }
+}
+
 /** Open the lightbox for an image element. */
 export function imgViewer(element: HTMLImageElement): void {
   // Prevent the element closure - the source's comment, and its reason: the
   // module-level binding is what the resize/close handlers read.
   sourceImage = element
 
+  focusBeforeOpen =
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+
   if (!modal) {
     modal = el('div', className.MODAL)
     modal.style.display = 'none'
+    // Announced as a modal dialog, and focusable so focus can be moved into it
+    // - without that, focus stays behind the overlay on a page the user can no
+    // longer see. tabindex="-1" keeps it out of the tab order while still
+    // allowing .focus().
+    modal.setAttribute('role', 'dialog')
+    modal.setAttribute('aria-modal', 'true')
+    modal.setAttribute('aria-label', 'Image viewer. Press Escape to close.')
+    modal.tabIndex = -1
     modal.addEventListener('click', event => {
       event.stopPropagation()
       event.preventDefault()
@@ -160,6 +190,9 @@ export function imgViewer(element: HTMLImageElement): void {
     )
     element.style.visibility = 'hidden'
     activeModal.classList.add('opened')
+    // Moved after the modal is displayed: focusing a display:none element is a
+    // no-op, so this must not run in the same frame as the style change.
+    activeModal.focus()
   })
 
   window.addEventListener('resize', debounceSetLastPosition)

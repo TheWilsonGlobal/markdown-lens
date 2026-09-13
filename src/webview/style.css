@@ -700,6 +700,21 @@ body.side-collapsed .markdown-lens__body {
   margin: 0 auto;
 }
 
+/* Graphviz output is theme-independent: unlike mermaid (which is re-rendered
+   with a dark palette on theme change) @viz-js/viz emits black strokes and text
+   with no background of its own. Under a dark theme that is dark-on-dark and
+   effectively invisible, so the diagram carries its own light plate - the same
+   treatment the zoom popup already gives it in .markdown-lens__diagram-stage.
+   Mermaid is deliberately excluded: it themes itself, and a plate under it
+   would reintroduce a white box in dark mode. */
+.markdown-lens__markdown-content
+  pre.markdown-lens__graphviz[data-graphviz-status='ready']
+  svg {
+  padding: 8px;
+  background: #fff;
+  border-radius: 6px;
+}
+
 /* While pending, the raw source is shown left-aligned like any code block. */
 .markdown-lens__markdown-content
   pre.markdown-lens__graphviz[data-graphviz-status='pending'],
@@ -956,10 +971,18 @@ body.side-collapsed .markdown-lens__body {
 .markdown-lens__diagram-stage svg {
   width: 100%;
   height: 100%;
-  /* Diagrams are authored on light backgrounds; keep the plate under them so a
-     dark theme does not leave dark-on-dark text. */
-  background: var(--vscode-editor-background, #fff);
   border-radius: 6px;
+}
+
+/* Only Graphviz gets a plate. It authors its diagrams on a light background and
+   is never re-rendered for the theme, so the plate has to be light
+   unconditionally - --vscode-editor-background was the wrong token here,
+   because under a dark theme it resolves to a DARK colour and reproduces the
+   exact dark-on-dark case the plate exists to prevent. Mermaid is excluded: it
+   re-renders itself with a dark palette, so a white plate would show as a box
+   around it. */
+.markdown-lens__diagram-stage svg.markdown-lens__graphviz-svg {
+  background: #fff;
 }
 
 .markdown-lens__diagram-toolbar {

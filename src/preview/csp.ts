@@ -26,9 +26,20 @@
  * either - the entry module would fail on its first line and the preview would
  * render blank, not merely lose its diagrams.
  *
- * Allowing `cspSource` instead is a sound trade: it is the webview's own
- * resource origin, and what can be served from it is already constrained to
- * `localResourceRoots` (extension media/ and dist/, plus the workspace folder).
+ * Allowing a host-source instead is a sound trade, but it must be the narrowest
+ * one that still covers the chunks - and `cspSource` is NOT that. `cspSource` is
+ * an ORIGIN with no path component ("the origin that should be used in a content
+ * security policy rule", per the vscode API docs), so it matches EVERY path the
+ * webview can serve. Since `localResourceRoots` includes the whole workspace
+ * folder, naming it in `script-src` would make any .js file sitting beside the
+ * document - in a repo the user merely cloned and opened - a permitted script
+ * source. That is the opposite of what this comment used to claim.
+ *
+ * `scriptBase` is therefore the webview URI of the extension's own dist/
+ * directory, which is where the entry module and its chunks actually live. A
+ * CSP host-source with a path ending in `/` is a prefix match, so this covers
+ * dist/webview.js and dist/chunks/* while excluding the workspace entirely.
+ *
  * No `unsafe-inline` accompanies it in `script-src`, so inline script injected
  * into rendered markdown still cannot execute - the nonce remains the gate for
  * inline script.
@@ -46,8 +57,31 @@
  *
  * `font-src` must list cspSource: katex.min.css loads KaTeX_*.woff2 from
  * dist/fonts/, and without this math falls back to system glyphs.
+ *
+ * `img-src` deliberately does NOT include bare `https:`. Combined with the
+ * `style-src 'unsafe-inline'` above, a remote image source is an exfiltration
+ * channel that fires on render with no user interaction: an attribute-selector
+ * rule in an injected <style> can encode document content into a background
+ * image URL and ship it to an arbitrary origin. Since `unsafe-inline` is forced
+ * by KaTeX and Mermaid and cannot be dropped, `img-src` is the lever that closes
+ * the channel.
+ *
+ * The cost is real and intentional: remote images (`![](https://...)`) no longer
+ * load, and show as broken. Local images, `data:` URIs and every diagram still
+ * render, because those go through cspSource. If remote images are wanted back,
+ * that is a deliberate product decision to reopen this channel - not a bug to be
+ * quietly patched by re-adding the token.
  */
-export function buildCsp(cspSource: string, nonce: string): string {
+export function buildCsp(
+  cspSource: string,
+  nonce: string,
+  scriptBase: string,
+): string {
+  // A path-bearing host-source is a PREFIX match, so the trailing slash is
+  // load-bearing: without it, `.../dist` would also authorise a sibling
+  // `.../dist-evil.js`.
+  const scriptSource = scriptBase.endsWith('/') ? scriptBase : `${scriptBase}/`
+
   return [
     `default-src 'none'`,
     // base-uri and form-action are navigation directives: they do NOT fall back
@@ -57,9 +91,14 @@ export function buildCsp(cspSource: string, nonce: string): string {
     // origin. See the regression tests in test/csp.test.ts.
     `base-uri 'none'`,
     `form-action 'none'`,
-    `img-src ${cspSource} https: data:`,
+    // Neither falls back to default-src in every engine, and both are cheap
+    // insurance against a raw <iframe>/<object> in an untrusted document:
+    // html: true passes those through verbatim.
+    `frame-src 'none'`,
+    `object-src 'none'`,
+    `img-src ${cspSource} data:`,
     `style-src ${cspSource} 'unsafe-inline'`,
     `font-src ${cspSource} data:`,
-    `script-src 'nonce-${nonce}' ${cspSource} 'wasm-unsafe-eval'`,
+    `script-src 'nonce-${nonce}' ${scriptSource} 'wasm-unsafe-eval'`,
   ].join('; ')
 }

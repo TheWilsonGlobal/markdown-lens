@@ -35,6 +35,7 @@ import {
   EXPAND_ALL_ICON,
   FONT_SIZE_ICON,
   GO_TOP_ICON,
+  OPEN_SOURCE_ICON,
   SEARCH_ICON,
   SIDE_ICON,
   WIDTH_ICON,
@@ -234,6 +235,29 @@ if (codeIcon) {
   rawToggleBtn.append(codeIcon)
 }
 
+/**
+ * The way out of the preview.
+ *
+ * This extension is the DEFAULT editor for markdown, so without this button the
+ * only routes back to an editable buffer are "Reopen Editor With..." and a
+ * hand-written `workbench.editorAssociations` entry. The raw toggle above is
+ * not a substitute: it renders the source into a non-editable <pre>, which
+ * looks like the exit and absorbs the attempt to find one.
+ */
+const openSourceBtn = el(
+  'button',
+  `${className.MD_BUTTON} ${className.OPEN_SOURCE_BTN}`,
+  {
+    title: 'Open source in text editor (Alt+Shift+O)',
+    'aria-label': 'Open source in text editor',
+    type: 'button',
+  },
+)
+const openSourceIcon = svg(OPEN_SOURCE_ICON)
+if (openSourceIcon) {
+  openSourceBtn.append(openSourceIcon)
+}
+
 const goTopBtn = el(
   'button',
   `${className.MD_BUTTON} ${className.GO_TOP_BTN}`,
@@ -292,6 +316,7 @@ buttonWrap.append(
   fontSizeBtn,
   foldAllBtn,
   rawToggleBtn,
+  openSourceBtn,
   goTopBtn,
 )
 
@@ -991,6 +1016,10 @@ rawToggleBtn.addEventListener('click', () => {
   setRaw(!isRaw)
 })
 
+openSourceBtn.addEventListener('click', () => {
+  post({ type: 'openSource' })
+})
+
 /** Swap between the rendered article and the original Markdown source. */
 function setRaw(value: boolean): void {
   isRaw = value
@@ -1223,8 +1252,16 @@ function handleCopy(button: HTMLElement): void {
 
   post({ type: 'copy', text })
 
+  // The 'copied' class swaps in a tick icon, which is invisible to a screen
+  // reader: both icons are aria-hidden and the accessible name never changes,
+  // so the only confirmation the copy worked is visual. Update the label too,
+  // and restore it when the icon reverts.
   button.classList.add('copied')
-  setTimeout(() => button.classList.remove('copied'), COPIED_DURATION_MS)
+  button.setAttribute('aria-label', 'Copied')
+  setTimeout(() => {
+    button.classList.remove('copied')
+    button.setAttribute('aria-label', 'Copy code')
+  }, COPIED_DURATION_MS)
 }
 
 /**
@@ -1364,12 +1401,27 @@ function applyTheme(next: PreviewTheme): void {
 
 let firstUpdate = true
 
+/**
+ * The `version` of the most recent `update` message.
+ *
+ * Diagram rendering is asynchronous - it dynamically imports mermaid and
+ * @viz-js/viz and then instantiates a WASM module - so a burst of edits can put
+ * two renders in flight at once. The host already stamps every update with a
+ * monotonic version for exactly this purpose; this is the field that reads it.
+ * Without the check, a slow first render finishes after `content.innerHTML` has
+ * been replaced and writes its SVGs into nodes that are no longer in the
+ * document, leaving the visible diagrams stale.
+ */
+let latestVersion = 0
+
 function handleUpdate(
   html: string,
   markdown: string,
   next: PreviewSettings,
   nextTheme: PreviewTheme,
+  version: number,
 ): void {
+  latestVersion = version
   const previousScrollTop = scrollContainer.scrollTop
 
   content.innerHTML = html
@@ -1380,7 +1432,14 @@ function handleUpdate(
   document.documentElement.dataset.theme = nextTheme
 
   renderSide()
-  void renderDiagrams(content, nextTheme)
+  // Re-checked after the await: by then a newer update may have replaced the
+  // DOM these diagrams were rendered for.
+  void renderDiagrams(content, nextTheme).then(() => {
+    if (version !== latestVersion) {
+      return
+    }
+    onScroll()
+  })
 
   if (isRaw) {
     rawView.textContent = sourceText
@@ -1411,6 +1470,7 @@ window.addEventListener('message', (event: MessageEvent) => {
         message.markdown,
         message.settings,
         message.theme,
+        message.version,
       )
       break
 

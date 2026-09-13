@@ -20,6 +20,7 @@ export default {
   HEAD_ANCHOR: `${PREFIX}head-anchor`,
   BUTTON_WRAP_ELE: `${PREFIX}button-wrap`,
   CODE_TOGGLE_BTN: `${PREFIX}btn--code-toggle`,
+  OPEN_SOURCE_BTN: `${PREFIX}btn--open-source`,
   SIDE_EXPAND_BTN: `${PREFIX}btn--side-expand`,
   GO_TOP_BTN: `${PREFIX}btn--go-top`,
   COPY_BTN: `${PREFIX}btn--copy`,
@@ -56,7 +57,6 @@ export default {
   SIDE_LABEL: `${PREFIX}side-label`,
   SIDE_TWISTIE: `${PREFIX}side-twistie`,
   SIDE_TWISTIE_SPACER: `${PREFIX}side-twistie--spacer`,
-  SIDE_SELECTED: `${PREFIX}side-li--selected`,
 
   /* Width toggle and the font-size slider it sits beside. */
   WIDTH_BTN: `${PREFIX}btn--width`,
@@ -76,6 +76,9 @@ export default {
 
   /* Folding. */
   FOLD_TOGGLE: `${PREFIX}fold-toggle`,
+  /* Marks an outline row that has children. Deliberately unstyled: it is a
+     behavioural flag folding.ts tests for, not a visual state - the twistie
+     next to it is what the reader actually sees. */
   SIDE_BRANCH: `${PREFIX}side-branch`,
   SIDE_COLLAPSED_ITEM: `${PREFIX}side-li--collapsed`,
   SECTION_COLLAPSED: `${PREFIX}section--collapsed`,

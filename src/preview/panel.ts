@@ -6,6 +6,7 @@
 import * as vscode from 'vscode'
 import * as path from 'path'
 import { randomBytes } from 'node:crypto'
+import { realpathSync } from 'node:fs'
 import { render, type MdOptions } from '../render/markdown'
 import type { ResourceEnv } from '../render/resource-uri'
 import { readSettings, affectsSettings } from '../config'
@@ -26,6 +27,21 @@ import type {
 
 /** Debounce for re-rendering on document edits. The source polled; we do not. */
 const RENDER_DEBOUNCE_MS = 300
+
+/**
+ * Documents above this size are not rendered.
+ *
+ * Every update runs the full markdown-it pipeline and then ships the document
+ * TWICE over the webview channel (once as HTML, once as raw source for the
+ * toggle). On a multi-megabyte file that is enough to lock up the extension
+ * host - and because this extension is the DEFAULT markdown editor, the frozen
+ * UI is also the UI the user would need in order to escape back to the text
+ * editor. Refusing up front keeps that exit responsive.
+ *
+ * 2 MB is far above any hand-written document and well below the size where the
+ * pipeline becomes a problem.
+ */
+const MAX_RENDER_BYTES = 2 * 1024 * 1024
 
 /** Extensions we are willing to open as a nested preview. */
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.mdx', '.mkd', '.markdown'])
@@ -123,8 +139,10 @@ export class PreviewSession implements vscode.Disposable {
     const folder = vscode.workspace.getWorkspaceFolder(this.document.uri)
     if (folder) {
       roots.push(folder.uri)
-    } else {
-      // Loose file outside a workspace: allow only its own directory.
+    } else if (this.document.uri.scheme === 'file') {
+      // Loose file outside a workspace: allow only its own directory. Guarded
+      // on the scheme because joinPath on an `untitled:` URI produces a root
+      // that does not correspond to any real directory.
       roots.push(vscode.Uri.joinPath(this.document.uri, '..'))
     }
 
@@ -147,6 +165,22 @@ export class PreviewSession implements vscode.Disposable {
     // Read the document once: `html` and `markdown` must describe the same
     // revision, and a second getText() could observe a later edit.
     const markdown = this.document.getText()
+
+    const bytes = Buffer.byteLength(markdown, 'utf8')
+    if (bytes > MAX_RENDER_BYTES) {
+      this.post({
+        type: 'update',
+        html: oversizeNotice(bytes),
+        // Deliberately empty: shipping the source here is half of what makes a
+        // large document expensive, and the raw toggle would freeze the webview
+        // just as the render would.
+        markdown: '',
+        settings,
+        theme,
+        version: ++this.version,
+      })
+      return
+    }
 
     this.post({
       type: 'update',
@@ -200,6 +234,16 @@ export class PreviewSession implements vscode.Disposable {
    * the original in place rather than emitting a URI the webview will reject.
    */
   private resolveResource(reference: string): string | undefined {
+    // `fsPath` is only meaningful for file: URIs. On an `untitled:` or `git:`
+    // document it yields a bare relative-looking path, which path.resolve()
+    // then anchors to the *process* working directory - somewhere inside the
+    // VS Code installation. The containment check below would reject the
+    // result anyway, but only after having resolved an attacker-influenced
+    // reference against an unrelated directory; refuse up front instead.
+    if (this.document.uri.scheme !== 'file') {
+      return undefined
+    }
+
     try {
       // Strip any query/fragment before touching the filesystem path, then
       // re-attach it so `image.png#anchor` and `?v=2` survive. Decoding happens
@@ -231,10 +275,53 @@ export class PreviewSession implements vscode.Disposable {
    * unit-tested without a `vscode` import; this method only supplies the roots.
    */
   private isWithinRoots(target: vscode.Uri): boolean {
-    return isPathWithinRoots(
-      target.fsPath,
-      this.localResourceRoots().map(root => root.fsPath),
-    )
+    const roots = this.localResourceRoots().map(root => root.fsPath)
+
+    if (!isPathWithinRoots(target.fsPath, roots)) {
+      return false
+    }
+
+    // The textual check above is necessary but not sufficient: it compares
+    // strings, so a symlink whose NAME sits inside the workspace but whose
+    // TARGET is elsewhere passes it. In a repo the user merely cloned, that is
+    // an attacker-authored link out to anywhere the extension host can read.
+    //
+    // Resolve the real path and re-check. `realpathSync` throws for a path that
+    // does not exist yet, which is not itself suspicious (a link to a file that
+    // is not there), so fall back to the textual result in that case rather
+    // than refusing.
+    // Both sides are resolved: a root can itself sit behind a symlink (a
+    // workspace opened through one is ordinary), and comparing a real target
+    // against a symlinked root would then refuse perfectly legitimate files.
+    try {
+      return isPathWithinRoots(
+        realpathSync.native(target.fsPath),
+        this.realRoots(roots),
+      )
+    } catch {
+      return true
+    }
+  }
+
+  /**
+   * `localResourceRoots` with symlinks resolved, computed once per session.
+   *
+   * This runs for every image in the document on every re-render, i.e. on a
+   * 300ms debounce while the user types. The roots do not change over a
+   * session's life, so resolving them each time would be a syscall per image
+   * per keystroke for an answer that never differs.
+   */
+  private resolvedRoots: string[] | undefined
+
+  private realRoots(roots: readonly string[]): string[] {
+    this.resolvedRoots ??= roots.map(root => {
+      try {
+        return realpathSync.native(root)
+      } catch {
+        return root
+      }
+    })
+    return this.resolvedRoots
   }
 
   private async handleMessage(message: WebviewToHostMessage): Promise<void> {
@@ -254,6 +341,13 @@ export class PreviewSession implements vscode.Disposable {
 
       case 'copy':
         await vscode.env.clipboard.writeText(message.text)
+        break
+
+      case 'openSource':
+        await vscode.commands.executeCommand(
+          'markdown-lens.openSource',
+          this.document.uri,
+        )
         break
     }
   }
@@ -331,6 +425,17 @@ export class PreviewSession implements vscode.Disposable {
     // before the containment check. `..%2F..%2Fsecret.txt` only reveals its
     // separators once decoded; checking first and decoding after would approve
     // a path that had not yet become traversing.
+    // See the note in resolveResource: fsPath on a non-file document resolves
+    // relative links against the process CWD, not against anything the user
+    // would recognise as "next to this document".
+    if (this.document.uri.scheme !== 'file') {
+      this.refuseLink(
+        href,
+        'the document is not a file on disk, so relative links have no base.',
+      )
+      return
+    }
+
     const parsed = parseRelativeTarget(href)
     if (!parsed) {
       this.refuseLink(href, 'it could not be decoded as a path.')
@@ -408,7 +513,16 @@ export class PreviewSession implements vscode.Disposable {
     return resolveTheme(this.currentSettings())
   }
 
-  /** Shell HTML: CSP with a per-render nonce, plus the webview bundle. */
+  /**
+   * Shell HTML: CSP with a per-SESSION nonce, plus the webview bundle.
+   *
+   * The nonce is generated once, here, and this runs once per PreviewSession -
+   * updates post messages into the existing document rather than rebuilding the
+   * shell, so the nonce does not rotate per render. That is fine: the nonce
+   * exists to stop injected inline script from executing, and an attacker who
+   * could read it out of the DOM would already be running script. Do not
+   * describe it as per-render, which is the stronger claim it does not make.
+   */
   private buildHtml(): string {
     const nonce = createNonce()
     const asset = (...segments: string[]): vscode.Uri =>
@@ -423,7 +537,12 @@ export class PreviewSession implements vscode.Disposable {
     const hljsDarkUri = asset('dist', 'hljs-github-dark.css')
     const { cspSource } = this.webview
 
-    const csp = buildCsp(cspSource, nonce)
+    // script-src is scoped to the extension's own dist/ rather than to
+    // cspSource, which is a bare origin and would therefore also authorise any
+    // .js file in the user's workspace. See the note in csp.ts.
+    const scriptBase = asset('dist').toString()
+
+    const csp = buildCsp(cspSource, nonce, scriptBase)
 
     // Both hljs themes are linked unconditionally. Each is scoped at build
     // time to :root[data-theme="light"|"dark"] (see esbuild.mjs), so the
@@ -480,6 +599,28 @@ export function disposeOutputChannel(): void {
   outputChannel = undefined
 }
 
+/**
+ * Stand-in for a document too large to render.
+ *
+ * It names the escape explicitly. A user who opens a huge markdown file sees a
+ * preview that refuses to render it, and the whole reason this guard exists is
+ * that the extension owns .md by default - so the message that replaces the
+ * document has to say how to get to an editor that will open it.
+ */
+function oversizeNotice(bytes: number): string {
+  const mb = (bytes / (1024 * 1024)).toFixed(1)
+  const limit = MAX_RENDER_BYTES / (1024 * 1024)
+  return (
+    `<div class="markdown-lens__render-error">` +
+    `<p><strong>This document is too large to preview.</strong></p>` +
+    `<p>It is ${escapeHtml(mb)} MB; the preview renders files up to ${limit} MB. ` +
+    `Rendering it would freeze the editor.</p>` +
+    `<p>Use <em>Markdown Lens: Open Source in Text Editor</em> ` +
+    `(the toolbar button above, or Alt+Shift+O) to edit the file as text.</p>` +
+    `</div>`
+  )
+}
+
 function escapeHtml(content: string): string {
   return content
     .replace(/&/g, '&amp;')
@@ -489,7 +630,7 @@ function escapeHtml(content: string): string {
 }
 
 /**
- * Fresh nonce per rendered shell.
+ * Fresh nonce per webview shell (i.e. per PreviewSession, not per render).
  *
  * `randomBytes`, not `Math.random`: the README and the CSP advertise the nonce
  * as a security property, and `Math.random` is a seeded PRNG whose internal

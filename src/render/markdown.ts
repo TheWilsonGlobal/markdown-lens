@@ -79,7 +79,10 @@ function mermaidNoop(): void {
 
 /** The copy button markup, appended INSIDE the `<pre>` as the source does. */
 const COPY_BUTTON =
-  '<button class="markdown-lens__btn markdown-lens__btn--copy" title="Copy" type="button">' +
+  // aria-label, not just title: both icons inside are aria-hidden, so the
+  // accessible name is the only thing a screen reader has to go on - and the
+  // webview swaps this label to "Copied" as the success cue (see handleCopy).
+  '<button class="markdown-lens__btn markdown-lens__btn--copy" title="Copy" aria-label="Copy code" type="button">' +
   '<svg class="icon-copy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 225 225" aria-hidden="true">' +
   '<path d="M9,189.78V98.22A26.22,26.22,0,0,1,35.22,72h91.56A26.22,26.22,0,0,1,153,98.22v91.56A26.22,26.22,0,0,1,126.78,216H35.22A26.22,26.22,0,0,1,9,189.78Zm18-85.65v79.74A14.13,14.13,0,0,0,41.13,198h79.74A14.13,14.13,0,0,0,135,183.87V104.13A14.13,14.13,0,0,0,120.87,90H41.13A14.13,14.13,0,0,0,27,104.13Z"/>' +
   '<path d="M54,117h54a9,9,0,0,1,9,9h0a9,9,0,0,1-9,9H54a9,9,0,0,1-9-9h0A9,9,0,0,1,54,117Z"/>' +
@@ -111,7 +114,14 @@ export function initRender(options: MdOptions = {}): MarkdownIt {
     highlight(str: string, language: string) {
       if (language && hljs.getLanguage(language)) {
         try {
-          return `<pre class="hljs-pre markdown-lens__code-block"><code class="hljs" lang="${language}">${
+          // Escaped although hljs.getLanguage() has already vouched for this
+          // token: that guard is a third-party lookup table, not an output
+          // encoder, and it is the only thing standing between an untrusted
+          // info string and an attribute value. Escaping here costs nothing and
+          // stops the guarantee from depending on highlight.js internals.
+          return `<pre class="hljs-pre markdown-lens__code-block"><code class="hljs" lang="${escapeHtml(
+            language,
+          )}">${
             hljs.highlight(str, { language, ignoreIllegals: true }).value
           }</code>${COPY_BUTTON}</pre>`
         } catch (err) {
@@ -120,7 +130,19 @@ export function initRender(options: MdOptions = {}): MarkdownIt {
         }
       }
       const code = escapeHtml(str)
-      return `<pre class="hljs-pre markdown-lens__code-block"><code class="hljs ${language}">${code}</code>${COPY_BUTTON}</pre>`
+      // `language` is the fence info string: attacker-controlled text from the
+      // document. markdown-it hands it over via unescapeAll(), which DECODES
+      // entities and never re-escapes, so both `txt"><style>...` and its
+      // entity-encoded form arrive here with a live quote in them. Interpolated
+      // raw, that quote closes the class attribute and everything after it
+      // becomes sibling markup - and with `style-src 'unsafe-inline'` an
+      // injected <style> element then applies. The highlighted branch above is
+      // safe only incidentally (hljs.getLanguage() rejects quote-bearing
+      // tokens, so they fall through to here); this is the branch that needs
+      // the escape. See the regression tests in test/markdown.test.ts.
+      return `<pre class="hljs-pre markdown-lens__code-block"><code class="hljs ${escapeHtml(
+        language,
+      )}">${code}</code>${COPY_BUTTON}</pre>`
     },
     ...config,
   })

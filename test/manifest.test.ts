@@ -19,6 +19,12 @@ interface Manifest {
       priority: string
       selector: { filenamePattern: string }[]
     }[]
+    commands: { command: string; title: string; icon?: unknown }[]
+    menus: {
+      'editor/title': { command: string; when?: string; group?: string }[]
+      commandPalette: { command: string; when?: string }[]
+    }
+    keybindings: { command: string; key: string; when?: string }[]
   }
 }
 
@@ -73,5 +79,73 @@ describe('default editor registration', () => {
     for (const ext of ['md', 'mdx', 'mkd', 'markdown']) {
       expect(patterns, `missing .${ext}`).toContain(ext)
     }
+  })
+})
+
+/**
+ * Because this extension registers as the DEFAULT markdown editor, opening any
+ * .md file lands in a webview. If the only routes back to an editable buffer are
+ * "Reopen Editor With..." and a hand-written editorAssociations entry, a user
+ * who does not already know VS Code well cannot edit their own file.
+ *
+ * The webview's raw toggle does NOT satisfy this: it renders the source into a
+ * non-editable <pre>, so it looks like the exit while absorbing the attempt to
+ * find one. The escape therefore has to be a real command, and it has to be
+ * reachable without the command palette.
+ */
+describe('escape hatch back to the text editor', () => {
+  const OPEN_SOURCE = 'markdown-lens.openSource'
+  const editor = manifest.contributes.customEditors[0]!
+
+  it('contributes an open-source command', () => {
+    const command = manifest.contributes.commands.find(
+      entry => entry.command === OPEN_SOURCE,
+    )
+    expect(command, 'no openSource command contributed').toBeDefined()
+    expect(command?.title).toMatch(/text editor/i)
+  })
+
+  it('puts it in the editor title bar, so it is visible without the palette', () => {
+    const item = manifest.contributes.menus['editor/title'].find(
+      entry => entry.command === OPEN_SOURCE,
+    )
+    expect(item, 'openSource missing from editor/title').toBeDefined()
+    expect(item?.group).toBe('navigation')
+  })
+
+  it('shows it only while our custom editor is the active one', () => {
+    const item = manifest.contributes.menus['editor/title'].find(
+      entry => entry.command === OPEN_SOURCE,
+    )
+    expect(item?.when).toBe(`activeCustomEditorId == ${editor.viewType}`)
+  })
+
+  it('does not offer "open preview" while already in the preview', () => {
+    // Otherwise the title bar shows a button that re-opens the view the user is
+    // already looking at, right next to the one that leaves it.
+    const preview = manifest.contributes.menus['editor/title'].find(
+      entry => entry.command === 'markdown-lens.openPreview',
+    )
+    expect(preview?.when).toContain(
+      `activeCustomEditorId != ${editor.viewType}`,
+    )
+  })
+
+  it('binds a key to it', () => {
+    const binding = manifest.contributes.keybindings.find(
+      entry => entry.command === OPEN_SOURCE,
+    )
+    expect(binding, 'no keybinding for openSource').toBeDefined()
+    expect(binding?.when).toBe('markdown-lens.focus')
+  })
+
+  it('gives every keybinding a distinct chord', () => {
+    const keys = manifest.contributes.keybindings.map(entry =>
+      entry.key.toLowerCase(),
+    )
+    expect(
+      new Set(keys).size,
+      `duplicate keybinding in ${keys.join(', ')}`,
+    ).toBe(keys.length)
   })
 })

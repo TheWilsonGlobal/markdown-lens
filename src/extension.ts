@@ -41,9 +41,49 @@ export function activate(context: vscode.ExtensionContext): void {
       'markdown-lens.openPreviewToSide',
       (resource?: vscode.Uri) => openPreview(resource, true),
     ),
+    vscode.commands.registerCommand(
+      'markdown-lens.openSource',
+      (resource?: vscode.Uri) => openSource(resource),
+    ),
     registerWebviewCommand('markdown-lens.toggleSide', 'toggleSide'),
     registerWebviewCommand('markdown-lens.toggleCentered', 'toggleCentered'),
     registerWebviewCommand('markdown-lens.toggleTheme', 'toggleTheme'),
+  )
+}
+
+/**
+ * Open the document's raw text in the built-in editor.
+ *
+ * This extension registers itself with `"priority": "default"`, so opening any
+ * markdown file lands in the rendered preview. Without this command the only
+ * ways back to an editable buffer are "Reopen Editor With..." and a manual
+ * `workbench.editorAssociations` entry - both discoverable only by users who
+ * already know VS Code well. The webview's raw toggle does NOT count: it shows
+ * the source in a non-editable <pre>, so it looks like the exit while
+ * consuming the attempt to find one.
+ *
+ * `vscode.openWith` with the built-in `default` view type is what actually
+ * bypasses our own registration; plain `vscode.open` would re-enter the custom
+ * editor and appear to do nothing.
+ */
+async function openSource(resource: vscode.Uri | undefined): Promise<void> {
+  // The editor-title button passes a resource. The palette and the keybinding
+  // do not, so fall back to whichever preview currently holds focus.
+  const target = resource ?? getActiveSession()?.uri
+  if (!target) {
+    void vscode.window.showInformationMessage(
+      'Markdown Lens: no Markdown document is active.',
+    )
+    return
+  }
+
+  await vscode.commands.executeCommand(
+    'vscode.openWith',
+    target,
+    'default',
+    // Beside would strand the preview and the source in separate columns on
+    // every invocation; the user asked to edit this file, so replace in place.
+    vscode.ViewColumn.Active,
   )
 }
 
