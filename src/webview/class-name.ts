@@ -20,7 +20,6 @@ export default {
   HEAD_ANCHOR: `${PREFIX}head-anchor`,
   BUTTON_WRAP_ELE: `${PREFIX}button-wrap`,
   CODE_TOGGLE_BTN: `${PREFIX}btn--code-toggle`,
-  OPEN_SOURCE_BTN: `${PREFIX}btn--open-source`,
   SIDE_EXPAND_BTN: `${PREFIX}btn--side-expand`,
   GO_TOP_BTN: `${PREFIX}btn--go-top`,
   COPY_BTN: `${PREFIX}btn--copy`,

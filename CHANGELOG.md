@@ -5,6 +5,17 @@ All notable changes to the Markdown Lens extension are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-09-20
+
+### Removed
+
+- **The floating "Open source in text editor" button.** The overlay toolbar's
+  exit button is gone. The command itself is unchanged and still reachable three
+  ways: the `$(go-to-file)` icon in the editor title bar, `Alt+Shift+O`, and
+  "Markdown Lens: Open Source in Text Editor" in the command palette. Because
+  this extension is the default `.md` editor, the route out of the preview had
+  to survive; only the in-preview button was dropped.
+
 ## [0.11.0] - 2026-09-13
 
 Security and accessibility pass over the whole extension. Two of the fixes below
@@ -36,7 +47,7 @@ correct claims the README was making that the code did not deliver.
   on markup that still injects.
 
 - **`script-src` no longer grants the whole workspace.** It listed the webview's
-  `cspSource`, which is an *origin* with no path component, so it matched every
+  `cspSource`, which is an _origin_ with no path component, so it matched every
   path the webview can serve — and `localResourceRoots` includes the workspace
   folder. Any `.js` file sitting beside the document, in a repository you merely
   cloned and opened, was a permitted script source. `csp.ts` and the README both
@@ -52,7 +63,7 @@ correct claims the README was making that the code did not deliver.
   and neither directive reliably inherits from `default-src`.
 
 - **Symlinks can no longer escape the allowed roots.** The containment check
-  compared path *strings*, so a symlink whose name sat inside the workspace but
+  compared path _strings_, so a symlink whose name sat inside the workspace but
   whose target was elsewhere passed it. Both the target and the roots are now
   resolved with `realpath` before comparison — the roots too, because a
   workspace opened through a symlink is ordinary and comparing a resolved target
@@ -109,7 +120,7 @@ correct claims the README was making that the code did not deliver.
   strokes and text on no background, and unlike Mermaid it is never re-rendered
   for the theme — so inline diagrams were dark-on-dark. Inline diagrams had no
   background plate at all, and the zoom popup's plate used
-  `--vscode-editor-background`, which resolves *dark* under a dark theme and so
+  `--vscode-editor-background`, which resolves _dark_ under a dark theme and so
   reproduced the exact failure the plate existed to prevent. Both now carry an
   unconditional light plate, scoped so self-theming Mermaid does not get a white
   box behind it.
@@ -138,14 +149,14 @@ correct claims the README was making that the code did not deliver.
   "Copied" and back.
 
 - **`pnpm test:unit` passed on a broken checkout.** Two suites assert against
-  the *compiled* stylesheet, because CSS ordering bugs only exist after
+  the _compiled_ stylesheet, because CSS ordering bugs only exist after
   bundling. Without a build, 45 tests failed — so the script now builds first.
 
 ### Documentation
 
 - The README's Security section described `script-src` as scoped by
   `localResourceRoots` and the nonce as per-render. Both were wrong: the
-  host-source was the bare origin (see above), and the nonce is per *session* —
+  host-source was the bare origin (see above), and the nonce is per _session_ —
   the shell HTML is built once when a preview opens, and updates post messages
   into that document rather than rebuilding it. Corrected, along with the
   matching docstring in `panel.ts`.
@@ -164,10 +175,10 @@ correct claims the README was making that the code did not deliver.
   Measured on a four-cluster flowchart with nested subgraphs, comparing the
   horizontal centres of the top-level clusters:
 
-  | Renderer                  | Cluster drift | Diagram width |
-  | ------------------------- | ------------- | ------------- |
-  | dagre (the silent fallback) | 1243 px     | 2396 px       |
-  | elk (now registered)      | **0 px**      | **1012 px**   |
+  | Renderer                    | Cluster drift | Diagram width |
+  | --------------------------- | ------------- | ------------- |
+  | dagre (the silent fallback) | 1243 px       | 2396 px       |
+  | elk (now registered)        | **0 px**      | **1012 px**   |
 
   Pinned to `0.2.3`: the current `1.0.0` requires mermaid `^12`, and this
   extension is on `11.17.2`. The loader is registered once, beside the mermaid

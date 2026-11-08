@@ -45,7 +45,7 @@ pnpm package
   editor is registered with `"priority": "default"`, so it is what you get when
   you click a `.md` file in the Explorer.
 - To get back to the source for one file, click the **Open source in text
-  editor** button in the preview's toolbar, press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>,
+  editor** icon in the editor title bar, press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>,
   or run **Markdown Lens: Open Source in Text Editor**. (**View: Reopen Editor
   With… → Text Editor** also works.)
 - To go back to the text editor permanently, set an editor association in your

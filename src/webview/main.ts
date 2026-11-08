@@ -35,7 +35,6 @@ import {
   EXPAND_ALL_ICON,
   FONT_SIZE_ICON,
   GO_TOP_ICON,
-  OPEN_SOURCE_ICON,
   SEARCH_ICON,
   SIDE_ICON,
   WIDTH_ICON,
@@ -235,29 +234,6 @@ if (codeIcon) {
   rawToggleBtn.append(codeIcon)
 }
 
-/**
- * The way out of the preview.
- *
- * This extension is the DEFAULT editor for markdown, so without this button the
- * only routes back to an editable buffer are "Reopen Editor With..." and a
- * hand-written `workbench.editorAssociations` entry. The raw toggle above is
- * not a substitute: it renders the source into a non-editable <pre>, which
- * looks like the exit and absorbs the attempt to find one.
- */
-const openSourceBtn = el(
-  'button',
-  `${className.MD_BUTTON} ${className.OPEN_SOURCE_BTN}`,
-  {
-    title: 'Open source in text editor (Alt+Shift+O)',
-    'aria-label': 'Open source in text editor',
-    type: 'button',
-  },
-)
-const openSourceIcon = svg(OPEN_SOURCE_ICON)
-if (openSourceIcon) {
-  openSourceBtn.append(openSourceIcon)
-}
-
 const goTopBtn = el(
   'button',
   `${className.MD_BUTTON} ${className.GO_TOP_BTN}`,
@@ -316,7 +292,6 @@ buttonWrap.append(
   fontSizeBtn,
   foldAllBtn,
   rawToggleBtn,
-  openSourceBtn,
   goTopBtn,
 )
 
@@ -1014,10 +989,6 @@ goTopBtn.addEventListener('click', () => {
 
 rawToggleBtn.addEventListener('click', () => {
   setRaw(!isRaw)
-})
-
-openSourceBtn.addEventListener('click', () => {
-  post({ type: 'openSource' })
 })
 
 /** Swap between the rendered article and the original Markdown source. */
